@@ -86,11 +86,20 @@ fun DiscoverScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val focusedDiscoverArtworkUrl = remember(discoverFocusedItemIndex, uiState.discoverResults) {
+        val item = uiState.discoverResults.getOrNull(discoverFocusedItemIndex)
+            ?: uiState.discoverResults.firstOrNull()
+        item?.background ?: item?.poster
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (cinema) CinemaTokens.Page else NuvioTheme.colors.Background)
+            .background(if (cinema) androidx.compose.ui.graphics.Color.Transparent else NuvioTheme.colors.Background)
     ) {
+        if (cinema) {
+            com.nuvio.tv.ui.components.DynamicFrostedBackdrop(artworkUrl = focusedDiscoverArtworkUrl)
+        }
         if (uiState.discoverLocation == DiscoverLocation.OFF) {
             EmptyScreenState(
                 title = stringResource(R.string.discover_disabled_title),

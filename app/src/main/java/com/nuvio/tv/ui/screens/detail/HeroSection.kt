@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +151,8 @@ fun HeroContentSection(
     onHeroActionFocused: () -> Unit = {},
     onPlayFocusRestored: () -> Unit = {},
     onShowFullDescription: () -> Unit = {},
-    onTruncationChanged: (Boolean) -> Unit = {}
+    onTruncationChanged: (Boolean) -> Unit = {},
+    onOptionsClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val cinema = LocalCinemaStyle.current
@@ -334,35 +336,18 @@ fun HeroContentSection(
                                 )
                             }
 
-                            ActionIconButton(
-                                icon = if (cinema) {
-                                    if (isInLibrary) CinemaIcons.Tick else CinemaIcons.Plus
-                                } else if (isInLibrary) {
-                                    CinemaGlyphs.Bookmark
-                                } else {
-                                    null
-                                },
-                                painter = if (!isInLibrary && !cinema) {
-                                    libraryAddPainter
-                                } else {
-                                    null
-                                },
-                                contentDescription = if (isInLibrary) stringResource(R.string.hero_remove_from_library) else stringResource(R.string.hero_add_to_library),
-                                onClick = onToggleLibrary,
-                                onLongPress = onLibraryLongPress,
-                                onFocused = onHeroActionFocused
-                            )
-
-                            if (cinema) {
+                            if (!cinema) {
                                 ActionIconButton(
-                                    icon = CinemaIcons.Page,
-                                    contentDescription = stringResource(R.string.hero_synopsis_read_more),
-                                    onClick = onShowFullDescription,
+                                    icon = if (isInLibrary) CinemaGlyphs.Bookmark else null,
+                                    painter = if (!isInLibrary) libraryAddPainter else null,
+                                    contentDescription = if (isInLibrary) stringResource(R.string.hero_remove_from_library) else stringResource(R.string.hero_add_to_library),
+                                    onClick = onToggleLibrary,
+                                    onLongPress = onLibraryLongPress,
                                     onFocused = onHeroActionFocused
                                 )
                             }
 
-                            if (canToggleWatched) {
+                            if (!cinema && canToggleWatched) {
                                 ActionIconButton(
                                     icon = if (isMovieWatched) {
                                         CinemaGlyphs.Eye
@@ -392,6 +377,15 @@ fun HeroContentSection(
                                 )
                             }
 
+                            if (cinema && onOptionsClick != null) {
+                                ActionIconButton(
+                                    icon = CinemaGlyphs.More,
+                                    contentDescription = "Options",
+                                    onClick = onOptionsClick,
+                                    onFocused = onHeroActionFocused
+                                )
+                            }
+
                             if (trailerAvailable && !cinema) {
                                 ActionIconButtonPainter(
                                     painter = trailerPainter,
@@ -401,7 +395,7 @@ fun HeroContentSection(
                                 )
                             }
 
-                            if (showRandomEpisodeButton) {
+                            if (!cinema && showRandomEpisodeButton) {
                                 ActionIconButton(
                                     icon = if (episodeShuffle.enabled) CinemaGlyphs.Stop else CinemaGlyphs.Shuffle,
                                     contentDescription = stringResource(
@@ -425,7 +419,35 @@ fun HeroContentSection(
                         Spacer(modifier = Modifier.height(10.dp))
                         if (mdbListRatings?.isEmpty() == false) {
                             MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        // Auto-fade winning prefetched stream badges (below ratings, above description)
+                        val prefetchedBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningBadgesByVideoId.collectAsState()
+                        val winningStreamBadges = remember(prefetchedBadgesMap, meta.id, meta.imdbId, nextToWatch?.videoId, nextEpisode?.id) {
+                            listOfNotNull(
+                                nextToWatch?.videoId,
+                                nextEpisode?.id,
+                                meta.id,
+                                meta.imdbId
+                            ).firstNotNullOfOrNull { key ->
+                                prefetchedBadgesMap[key]?.takeIf { it.isNotEmpty() }
+                            }.orEmpty()
+                        }
+                        AnimatedVisibility(
+                            visible = winningStreamBadges.isNotEmpty(),
+                            enter = fadeIn(tween(380)),
+                            exit = fadeOut(tween(200))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                winningStreamBadges.forEach { badge ->
+                                    CinemaFactBadge(text = badge)
+                                }
+                            }
                         }
 
                         // The whole text is behind the page button, so this is only ever read.

@@ -223,6 +223,7 @@ fun ProfileSelectionScreen(
     val avatarCatalog by viewModel.avatarCatalog.collectAsState()
     val profileBackgroundCatalog by viewModel.profileBackgroundCatalog.collectAsState()
     val hasProfileBackgroundAccess by viewModel.hasProfileBackgroundAccess.collectAsState()
+    val continueWatchingBackdrop by viewModel.continueWatchingBackdrop.collectAsState()
     val isCreating by viewModel.isCreating.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val isCopyingSettings by viewModel.isCopyingSettings.collectAsState()
@@ -373,7 +374,8 @@ fun ProfileSelectionScreen(
 
         ProfileSelectionBackground(
             focusedAvatarColor = overlayProfileColor ?: focusedAvatarColor,
-            profileBackground = profileBackground
+            profileBackground = profileBackground,
+            continueWatchingBackdrop = continueWatchingBackdrop
         )
 
         val slideRtl = isRtlLayout()
@@ -828,12 +830,68 @@ fun ProfileSelectionScreen(
 @Composable
 private fun ProfileSelectionBackground(
     focusedAvatarColor: Color,
-    profileBackground: ProfileBackgroundArtwork?
+    profileBackground: ProfileBackgroundArtwork?,
+    continueWatchingBackdrop: String? = null
 ) {
-    if (true) {
-        Box(Modifier.fillMaxSize().background(Color.Black))
-        return
+    val effectiveBackdrop = continueWatchingBackdrop?.takeIf { it.isNotBlank() }
+        ?: profileBackground?.backdropUrl?.takeIf { it.isNotBlank() }
+    val bgColor = NuvioTheme.colors.Background
+    val animatedAccent by animateColorAsState(
+        targetValue = focusedAvatarColor,
+        animationSpec = tween(durationMillis = 520),
+        label = "profileAccentGlow"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+    ) {
+        if (effectiveBackdrop != null) {
+            coil3.compose.AsyncImage(
+                model = coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                    .data(effectiveBackdrop)
+                    .crossfade(500)
+                    .build(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 0.42f }
+            )
+            // Cinematic vignette + dark frosted scrim for crisp avatar & title legibility
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = 0.58f),
+                                0.45f to Color.Black.copy(alpha = 0.36f),
+                                1.0f to Color.Black.copy(alpha = 0.88f)
+                            )
+                        )
+                    )
+            )
+        }
+        // Subtle radial ambient glow tinted by the focused profile's avatar color
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(
+                                animatedAccent.copy(alpha = if (effectiveBackdrop != null) 0.18f else 0.28f),
+                                Color.Transparent
+                            ),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.38f),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                }
+        )
     }
+    if (true) return
     val animatedAvatarColor by animateColorAsState(
         targetValue = focusedAvatarColor,
         animationSpec = tween(durationMillis = 520),

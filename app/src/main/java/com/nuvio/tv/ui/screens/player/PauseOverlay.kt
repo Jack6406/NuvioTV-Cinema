@@ -4,6 +4,7 @@ import com.nuvio.tv.ui.theme.CinemaGlyphs
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,48 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.toAbsoluteAlignment
 
+private val pauseBackdropCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+private suspend fun fetchTmdbPauseBackdrops(contentId: String?, type: String?): List<String> {
+    val id = contentId?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
+    pauseBackdropCache[id]?.let { return it }
+    val apiKey = com.nuvio.tv.BuildConfig.TMDB_API_KEY.trim()
+    if (apiKey.isBlank()) return emptyList()
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val isTv = type.equals("series", ignoreCase = true) || type.equals("tv", ignoreCase = true)
+            val tmdbId: String? = when {
+                id.startsWith("tmdb:", ignoreCase = true) -> id.substringAfter(":").substringBefore(":")
+                id.startsWith("tt", ignoreCase = true) -> {
+                    val findUrl = "https://api.themoviedb.org/3/find/$id?api_key=$apiKey&external_source=imdb_id"
+                    val json = org.json.JSONObject(java.net.URL(findUrl).readText())
+                    val arr = if (isTv) json.optJSONArray("tv_results") else json.optJSONArray("movie_results")
+                    val fallbackArr = if (isTv) json.optJSONArray("movie_results") else json.optJSONArray("tv_results")
+                    val first = arr?.optJSONObject(0) ?: fallbackArr?.optJSONObject(0)
+                    first?.optInt("id", -1)?.takeIf { it > 0 }?.toString()
+                }
+                id.all { it.isDigit() } -> id
+                else -> null
+            }
+            if (tmdbId.isNullOrBlank()) return@runCatching emptyList()
+            val mediaPath = if (isTv) "tv" else "movie"
+            val imgUrl = "https://api.themoviedb.org/3/$mediaPath/$tmdbId/images?api_key=$apiKey"
+            val imgJson = org.json.JSONObject(java.net.URL(imgUrl).readText())
+            val backdropsArr = imgJson.optJSONArray("backdrops")
+            val urls = buildList {
+                if (backdropsArr != null) {
+                    for (i in 0 until minOf(backdropsArr.length(), 10)) {
+                        val path = backdropsArr.optJSONObject(i)?.optString("file_path")?.takeIf { it.isNotBlank() }
+                        if (path != null) add("https://image.tmdb.org/t/p/w1280$path")
+                    }
+                }
+            }
+            if (urls.isNotEmpty()) pauseBackdropCache[id] = urls
+            urls
+        }.getOrDefault(emptyList())
+    }
+}
+
 @Composable
 fun PauseOverlay(
     visible: Boolean,
@@ -73,9 +116,33 @@ fun PauseOverlay(
     description: String?,
     cast: List<MetaCastMember>,
     modifier: Modifier = Modifier,
-    showClock: Boolean = true
+    showClock: Boolean = true,
+    contentId: String? = null,
+    backdrop: String? = null
 ) {
     var selectedCastMember by remember { mutableStateOf<MetaCastMember?>(null) }
+    var rotatingBackdrops by remember(contentId, backdrop) {
+        mutableStateOf(listOfNotNull(backdrop?.takeIf { it.isNotBlank() }))
+    }
+    var activeBackdropIndex by remember(contentId, rotatingBackdrops) { mutableStateOf(0) }
+
+    LaunchedEffect(visible, contentId, type) {
+        if (!visible || contentId.isNullOrBlank()) return@LaunchedEffect
+        val fetched = fetchTmdbPauseBackdrops(contentId, type)
+        if (fetched.isNotEmpty()) {
+            rotatingBackdrops = (listOfNotNull(backdrop?.takeIf { it.isNotBlank() }) + fetched).distinct()
+        }
+    }
+
+    LaunchedEffect(visible, rotatingBackdrops) {
+        if (!visible || rotatingBackdrops.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(25_000L)
+            activeBackdropIndex = (activeBackdropIndex + 1) % rotatingBackdrops.size
+        }
+    }
+
+    val activeBackdropUrl = rotatingBackdrops.getOrNull(activeBackdropIndex)
 
     PlayerOverlayScaffold(
         visible = visible,
@@ -83,22 +150,63 @@ fun PauseOverlay(
         modifier = modifier,
         captureKeys = false,
         dismissOnBackgroundClick = true,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = NuvioTheme.spacing.huge,
-            end = NuvioTheme.spacing.huge,
-            top = 40.dp,
-            bottom = 120.dp
-        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         topEndContent = {
             if (showClock) {
-                PauseOverlayClock()
+                PauseOverlayClock(modifier = Modifier.padding(top = 40.dp, end = NuvioTheme.spacing.huge))
             }
         }
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Bottom
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!activeBackdropUrl.isNullOrBlank()) {
+                val pauseCtx = LocalContext.current
+                androidx.compose.animation.Crossfade(
+                    targetState = activeBackdropUrl,
+                    animationSpec = androidx.compose.animation.core.tween(900),
+                    label = "pauseBackdropCrossfade",
+                    modifier = Modifier.fillMaxSize()
+                ) { targetUrl ->
+                    AsyncImage(
+                        model = ImageRequest.Builder(pauseCtx)
+                            .data(targetUrl)
+                            .size(1280, 720)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0f to Color.Black.copy(alpha = 0.80f),
+                                0.55f to Color.Black.copy(alpha = 0.42f),
+                                1f to Color.Black.copy(alpha = 0.14f)
+                            )
+                        )
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.20f),
+                                0.45f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.78f)
+                            )
+                        )
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = NuvioTheme.spacing.huge,
+                        end = NuvioTheme.spacing.huge,
+                        top = 40.dp,
+                        bottom = 120.dp
+                    ),
+                verticalArrangement = Arrangement.Bottom
+            ) {
             if (selectedCastMember != null) {
                 CastDetailView(
                     member = selectedCastMember!!,
@@ -117,6 +225,7 @@ fun PauseOverlay(
                     cast = cast,
                     onCastSelected = { selectedCastMember = it }
                 )
+            }
             }
         }
     }

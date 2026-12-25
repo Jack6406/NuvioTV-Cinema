@@ -88,6 +88,7 @@ object JioStbPreferences {
     private const val KEY_DARK_SCENE_LIFT = "dark_scene_lift_enabled"
     private const val KEY_MINIMAL_STATS_PILL = "minimal_stats_pill_enabled"
     private const val KEY_PROJECTOR_COLOR_CALM = "projector_color_calm_enabled"
+    private const val KEY_CUSTOM_BACKDROPS = "custom_detail_backdrops_json"
 
     /** Allowed FUP Guard presets in GB (0 = No Limit). */
     val FUP_CAP_OPTIONS_GB: List<Int> = listOf(0, 35, 25, 15)
@@ -122,6 +123,14 @@ object JioStbPreferences {
     private val _projectorColorCalmEnabled = MutableStateFlow(false)
     val projectorColorCalmEnabled: StateFlow<Boolean> = _projectorColorCalmEnabled.asStateFlow()
 
+    /** Direct session toggle for the Minimal Stats Pill / HUD (bypasses hidden Network/Advanced gate). */
+    private val _statsHudActive = MutableStateFlow(false)
+    val statsHudActive: StateFlow<Boolean> = _statsHudActive.asStateFlow()
+
+    /** Custom per-title backdrops chosen via Detail -> Options -> Change Backdrop. */
+    private val _customBackdrops = MutableStateFlow<Map<String, String>>(emptyMap())
+    val customBackdrops: StateFlow<Map<String, String>> = _customBackdrops.asStateFlow()
+
     /** Session-scoped blacklist of dead/failed stream URLs or hashes so auto-skip never retries them. */
     private val sessionBlacklistedUrls = ConcurrentHashMap.newKeySet<String>()
 
@@ -137,6 +146,20 @@ object JioStbPreferences {
         _darkSceneLiftEnabled.value = prefs.getBoolean(KEY_DARK_SCENE_LIFT, false)
         _minimalStatsPillEnabled.value = prefs.getBoolean(KEY_MINIMAL_STATS_PILL, true)
         _projectorColorCalmEnabled.value = prefs.getBoolean(KEY_PROJECTOR_COLOR_CALM, false)
+        val rawBackdrops = prefs.getString(KEY_CUSTOM_BACKDROPS, null)
+        if (!rawBackdrops.isNullOrBlank()) {
+            runCatching {
+                val obj = org.json.JSONObject(rawBackdrops)
+                val map = LinkedHashMap<String, String>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optString(k)
+                    if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+                }
+                _customBackdrops.value = map
+            }
+        }
         initialized = true
     }
 
@@ -258,6 +281,42 @@ object JioStbPreferences {
     fun isBlacklistedForSession(urlOrHash: String?): Boolean {
         val key = urlOrHash?.trim()?.takeIf { it.isNotBlank() } ?: return false
         return sessionBlacklistedUrls.contains(key)
+    }
+
+    fun toggleStatsHudActive() {
+        _statsHudActive.value = !_statsHudActive.value
+    }
+
+    fun setStatsHudActive(active: Boolean) {
+        _statsHudActive.value = active
+    }
+
+    fun setCustomBackdrop(context: Context, contentId: String, url: String) {
+        if (contentId.isBlank() || url.isBlank()) return
+        ensureLoaded(context)
+        val updated = _customBackdrops.value.toMutableMap()
+        updated[contentId] = url
+        _customBackdrops.value = updated
+        persistCustomBackdrops(context, updated)
+    }
+
+    fun clearCustomBackdrop(context: Context, contentId: String) {
+        if (contentId.isBlank()) return
+        ensureLoaded(context)
+        val updated = _customBackdrops.value.toMutableMap()
+        if (updated.remove(contentId) != null) {
+            _customBackdrops.value = updated
+            persistCustomBackdrops(context, updated)
+        }
+    }
+
+    private fun persistCustomBackdrops(context: Context, map: Map<String, String>) {
+        val obj = org.json.JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CUSTOM_BACKDROPS, obj.toString())
+            .apply()
     }
 
     fun clearSessionBlacklist() {

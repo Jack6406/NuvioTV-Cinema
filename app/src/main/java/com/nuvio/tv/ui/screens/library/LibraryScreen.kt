@@ -441,7 +441,18 @@ fun LibraryScreen(
     }
     val usualSpec = LocalBringIntoViewSpec.current
 
+    val focusedLibraryArtworkUrl = remember(lastFocusedPosterKey, uiState.visibleItems) {
+        val matched = lastFocusedPosterKey?.let { key ->
+            uiState.visibleItems.firstOrNull { "${it.type}:${it.id}" == key }
+        } ?: uiState.visibleItems.firstOrNull()
+        matched?.background ?: matched?.poster
+    }
+
     CompositionLocalProvider(LocalBringIntoViewSpec provides if (cinemaPosters) stillSpec else usualSpec) {
+    Box(modifier = Modifier.fillMaxSize()) {
+    if (cinema) {
+        com.nuvio.tv.ui.components.DynamicFrostedBackdrop(artworkUrl = focusedLibraryArtworkUrl)
+    }
     LazyVerticalGrid(
         columns = if (cinema) {
             GridCells.FixedSize(LibraryPoster.width)
@@ -453,7 +464,7 @@ fun LibraryScreen(
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
-            .background(if (cinema) CinemaTokens.Page else NuvioTheme.colors.Background)
+            .background(if (cinema) Color.Transparent else NuvioTheme.colors.Background)
             .focusRestorer {
                 val lastKey = lastFocusedPosterKey
                 (if (lastKey != null && lastKey in posterFocusRequesters) {
@@ -746,6 +757,7 @@ fun LibraryScreen(
         }
 
         if (!cinema) item(span = { GridItemSpan(maxLineSpan) }) { Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm)) }
+    }
     }
     }
 

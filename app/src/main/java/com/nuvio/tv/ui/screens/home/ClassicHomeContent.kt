@@ -815,9 +815,20 @@ fun ClassicHomeContent(
     val artOpacity = animateFloatAsState(
         if (preview) 0f else 1f, tween(if (preview) 500 else 0), label = "previewArtwork"
     )
+    val dynamicFrostedUrl = focusedArtwork?.imageUrl
+        ?: activeHeroItem?.background
+        ?: activeHeroItem?.poster
     Box(
-        modifier = Modifier.fillMaxSize().drawBehind { drawRect(backgroundColor, alpha = artOpacity.value) }
+        modifier = Modifier.fillMaxSize().drawBehind {
+            if (!cinema) drawRect(backgroundColor, alpha = artOpacity.value)
+        }
     ) {
+    if (cinema) {
+        com.nuvio.tv.ui.components.DynamicFrostedBackdrop(
+            artworkUrl = dynamicFrostedUrl,
+            modifier = Modifier.graphicsLayer { alpha = artOpacity.value }
+        )
+    }
     if (heroVisible && cinema) {
         val latestHeroItems by rememberUpdatedState(uiState.heroItems)
         CinemaHeroBackdrop(

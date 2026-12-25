@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
@@ -110,6 +111,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
@@ -1445,6 +1450,8 @@ fun PlayerScreen(
             type = uiState.contentType,
             description = uiState.description,
             cast = uiState.castMembers,
+            contentId = uiState.contentId,
+            backdrop = uiState.backdrop,
             showClock = !uiState.isLive,
             modifier = Modifier
                 .fillMaxSize()
@@ -1457,9 +1464,12 @@ fun PlayerScreen(
                 !uiState.showLoadingOverlay && !postPlayRecommendationState.isVisible,
             onClose = dismissStreamInfoOverlay,
             data = uiState.streamInfoData,
-            hudEnabled = uiState.playerStatsHudEnabled,
-            hudButtonShown = uiState.playerStatsHudButtonAvailable,
-            onToggleHud = { viewModel.onEvent(PlayerEvent.OnTogglePlayerStatsHud) },
+            hudEnabled = uiState.playerStatsHudEnabled || com.nuvio.tv.core.player.JioStbPreferences.statsHudActive.collectAsState().value,
+            hudButtonShown = true,
+            onToggleHud = {
+                com.nuvio.tv.core.player.JioStbPreferences.toggleStatsHudActive()
+                viewModel.onEvent(PlayerEvent.OnTogglePlayerStatsHud)
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2.6f)
@@ -1548,7 +1558,8 @@ fun PlayerScreen(
             )
         }
 
-        if (uiState.playerStatsHudEnabled && uiState.playerStatsHudButtonAvailable && uiState.error == null) {
+        val directStatsHudActive by com.nuvio.tv.core.player.JioStbPreferences.statsHudActive.collectAsState()
+        if (((uiState.playerStatsHudEnabled && uiState.playerStatsHudButtonAvailable) || directStatsHudActive) && uiState.error == null) {
             PlayerDebugStatsOverlay(
                 viewModel = viewModel,
                 modifier = Modifier
@@ -3132,6 +3143,71 @@ private fun PlayerControlsOverlay(
                 resetHideTimer = onResetHideTimer,
                 hide = onHideControls
             )
+            // Top-left title clear logo (with text fallback) + Season/Episode info below for series
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = CinemaTokens.SideMargin, top = 26.dp)
+                    .widthIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val logoUrl = uiState.logo?.takeIf { it.isNotBlank() }
+                val displayTitle = if (uiState.currentSeason != null && uiState.currentEpisode != null) {
+                    uiState.contentName ?: uiState.title
+                } else {
+                    uiState.title
+                }
+                var topLogoFailed by remember(logoUrl) { mutableStateOf(false) }
+                if (logoUrl != null && !topLogoFailed) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(logoUrl)
+                            .memoryCacheKey(logoUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = displayTitle,
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier.height(54.dp).widthIn(max = 260.dp),
+                        onError = { topLogoFailed = true }
+                    )
+                } else {
+                    Text(
+                        text = displayTitle,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (uiState.currentSeason != null && uiState.currentEpisode != null) {
+                    val epCtx = LocalContext.current
+                    val epLine = listOfNotNull(
+                        stringResource(R.string.season_episode_format, uiState.currentSeason, uiState.currentEpisode),
+                        uiState.currentEpisodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(epCtx)
+                    ).joinToString(" · ")
+                    if (epLine.isNotBlank()) {
+                        Text(
+                            text = epLine,
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .background(Color(0x88000000), CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
             CinemaPlayerControls(
                 onResumeTitle = onResumeTitle,
                 uiState = uiState,

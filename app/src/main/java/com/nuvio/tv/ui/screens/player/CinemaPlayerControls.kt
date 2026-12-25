@@ -230,51 +230,30 @@ internal fun CinemaPlayerControls(
 
 @Composable
 private fun PlayerTitle(uiState: PlayerUiState, badges: List<StreamBadge>, modifier: Modifier) {
-    val season = uiState.currentSeason
-    val episode = uiState.currentEpisode
-    val context = LocalContext.current
-    val isEpisode = season != null && episode != null
-    Column(modifier = modifier) {
-        val line = if (season != null && episode != null) {
-            listOfNotNull(
-                stringResource(R.string.season_episode_format, season, episode),
-                uiState.currentEpisodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(context)
-            ).joinToString(" · ")
-        } else {
-            ""
+    // Logo & season/episode info live in the top-left corner; keep clean stream badges above the left of the progress bar.
+    val extras = listOfNotNull(
+        "HDR".takeIf { uiState.isHdrVideo && badges.isEmpty() },
+        "${uiState.playbackSpeed}×".takeIf { uiState.playbackSpeed != 1f }
+    ).joinToString(" · ")
+    Row(
+        modifier = modifier.padding(bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (badges.isNotEmpty()) {
+            PlayerBadges(badges = badges, modifier = Modifier.widthIn(max = 420.dp))
         }
-        val metadata = listOfNotNull(
-            line.takeIf { it.isNotBlank() } ?: uiState.releaseYear?.takeIf { it.isNotBlank() },
-            uiState.currentStreamAddonName?.takeIf { it.isNotBlank() },
-            "HDR".takeIf { uiState.isHdrVideo && badges.isEmpty() },
-            "${uiState.playbackSpeed}×".takeIf { uiState.playbackSpeed != 1f }
-        ).joinToString("  ·  ")
-        if (metadata.isNotEmpty() || badges.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (metadata.isNotEmpty()) {
-                    Text(
-                        text = metadata,
-                        style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).background(ControlFill, CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                    )
-                }
-                if (badges.isNotEmpty()) PlayerBadges(badges = badges, modifier = Modifier.widthIn(max = 220.dp))
-            }
+        if (extras.isNotEmpty()) {
+            Text(
+                text = extras,
+                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier
+                    .background(ControlFill, CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            )
         }
-        Text(
-            text = if (isEpisode) uiState.contentName ?: uiState.title else uiState.title,
-            style = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -359,6 +338,7 @@ internal fun CinemaMoreMenu(
     val context = androidx.compose.ui.platform.LocalContext.current
     val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
     val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
+    val statsHudActive by com.nuvio.tv.core.player.JioStbPreferences.statsHudActive.collectAsState()
     var speeds by remember { mutableStateOf(false) }
     LaunchedEffect(open) { if (open) speeds = false }
     BackHandler(enabled = open && speeds) { speeds = false }
@@ -418,6 +398,13 @@ internal fun CinemaMoreMenu(
             detail = if (darkSceneLiftEnabled) "On" else "Off",
             checked = darkSceneLiftEnabled,
             onClick = { com.nuvio.tv.core.player.JioStbPreferences.setDarkSceneLiftEnabled(context, !darkSceneLiftEnabled) }
+        )
+        rows += CinemaMenuRow.Choice(
+            key = "stats_pill",
+            label = "Stats Pill",
+            detail = if (statsHudActive) "On" else "Off",
+            checked = statsHudActive,
+            onClick = { com.nuvio.tv.core.player.JioStbPreferences.toggleStatsHudActive() }
         )
         command("stream", stringResource(R.string.cinema_player_stream_details), action = actions.streamInfo)
         actions.party?.let {
@@ -744,7 +731,7 @@ private fun RoundButton(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(icon, contentDescription = label, modifier = Modifier.size(16.dp))
-            if (focused && (icon == CinemaGlyphs.Layers || icon == CinemaGlyphs.Episodes)) {
+            if (focused) {
                 Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

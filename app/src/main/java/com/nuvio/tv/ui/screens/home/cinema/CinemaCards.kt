@@ -597,8 +597,11 @@ internal fun BoxScope.ContinueWatchingFace(
     name: String,
     progress: Float?,
     label: String,
-    focused: Boolean
+    focused: Boolean,
+    logoUrl: String? = null,
+    ratingText: String? = null
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (picture == null) {
         Box(Modifier.fillMaxSize().background(CardBlank))
     } else {
@@ -612,16 +615,40 @@ internal fun BoxScope.ContinueWatchingFace(
             modifier = Modifier.fillMaxSize()
         )
     }
-    val ink = if (focused) Color.White else Color.White.copy(alpha = 0.72f)
-    Row(
+    // Bottom readability gradient + optional clear logo on the left
+    Box(
         modifier = Modifier
             .align(Alignment.BottomStart)
             .fillMaxWidth()
             .background(CaptionShade)
-            .padding(start = 8.dp, end = 8.dp, top = 38.dp, bottom = 6.5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+            .padding(top = 56.dp, bottom = 8.dp, start = 10.dp, end = 10.dp)
     ) {
+        val ink = if (focused) Color.White else Color.White.copy(alpha = 0.80f)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (!logoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = remember(logoUrl) {
+                        ImageRequest.Builder(context)
+                            .data(logoUrl)
+                            .crossfade(false)
+                            .build()
+                    },
+                    contentDescription = name,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                    modifier = Modifier
+                        .height(34.dp)
+                        .widthIn(max = 156.dp)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
         Icon(CinemaIcons.Play, null, tint = ink, modifier = Modifier.size(8.5.dp))
         if (progress != null && progress > 0f) {
             Spacer(
@@ -636,7 +663,36 @@ internal fun BoxScope.ContinueWatchingFace(
                 }
             )
         }
-        Text(label, style = CardCaption, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, style = CardCaption, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    if (!ratingText.isNullOrBlank()) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "IMDb",
+                color = Color(0xFFF5C518),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+            Text(
+                text = ratingText,
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
     }
 }
 

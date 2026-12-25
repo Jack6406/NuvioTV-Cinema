@@ -53,8 +53,18 @@ class ProfileSelectionViewModel @Inject constructor(
     private val profileBackgroundRepository: ProfileBackgroundRepository,
     memberAccessRepository: MemberAccessRepository,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
-    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore
+    private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore,
+    watchProgressRepository: com.nuvio.tv.domain.repository.WatchProgressRepository
 ) : ViewModel() {
+    val continueWatchingBackdrop: StateFlow<String?> = watchProgressRepository.continueWatching
+        .map { items ->
+            items.firstNotNullOfOrNull { wp ->
+                wp.backdrop?.trim()?.takeIf { it.isNotBlank() && !it.contains("/poster/") }
+                    ?: wp.poster?.trim()?.takeIf { it.isNotBlank() }
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
 

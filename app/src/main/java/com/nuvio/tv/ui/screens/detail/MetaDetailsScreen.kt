@@ -50,6 +50,8 @@ import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.nuvio.tv.domain.model.isWatchedAsOneItem
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -2178,7 +2180,7 @@ private fun MetaDetailsContent(
     }
     val hasCastSection = directorWriterMembers.isNotEmpty() || normalCastMembers.isNotEmpty()
     val hasMoreLikeThisSection = moreLikeThis.isNotEmpty()
-    val hasTrailerSection = remember(meta.trailers) { meta.trailers.any { it.playbackKey != null } }
+    val hasTrailerSection = if (cinema) false else remember(meta.trailers) { meta.trailers.any { it.playbackKey != null } }
     val showEpisodeImdbRatings = detailImdbRatingsVisibility.showEpisodeRatings
     val visibleEpisodeImdbRatings = remember(
         episodeImdbRatings,
@@ -2497,8 +2499,12 @@ private fun MetaDetailsContent(
         with(localDensity) { screenHeightDp.roundToPx() }
     }
     val hasHeroBackdrop = !heroBackdropUrl.isNullOrBlank()
-    val seedBackdropUrl = heroBackdropUrl?.takeIf { it.isNotBlank() }
-    val backdropDataUrl = meta.backdropUrl ?: meta.poster
+    val customBackdropsMap by com.nuvio.tv.core.player.JioStbPreferences.customBackdrops.collectAsState()
+    val customBackdropUrl = customBackdropsMap[meta.id]?.takeIf { it.isNotBlank() }
+    val seedBackdropUrl = if (customBackdropUrl != null) null else heroBackdropUrl?.takeIf { it.isNotBlank() }
+    val backdropDataUrl = customBackdropUrl ?: meta.backdropUrl ?: meta.poster
+    var showDetailOptionsDialog by remember { mutableStateOf(false) }
+    var showBackdropPickerDialog by remember { mutableStateOf(false) }
     val shouldReuseSeedBackdrop = seedBackdropUrl != null && seedBackdropUrl == backdropDataUrl
     val shouldShowSeedBackdropUnderlay = seedBackdropUrl != null && !shouldReuseSeedBackdrop
     val heroBackdropRequest = remember(
@@ -2896,10 +2902,31 @@ private fun MetaDetailsContent(
                             clearPendingRestore()
                         },
                         onShowFullDescription = { showSynopsisOverlay = true },
-                        onTruncationChanged = { synopsisTruncated = it }
+                        onTruncationChanged = { synopsisTruncated = it },
+                        onOptionsClick = { showDetailOptionsDialog = true }
                     )
                     if (cinema && !isTrailerPlaying) {
                         CinemaPageTitle(meta, Modifier.align(Alignment.BottomCenter).padding(bottom = 45.dp))
+                    }
+                }
+            }
+
+            if (cinema) {
+                item(key = "cinema_ratings_scorecard", contentType = "ratings_scorecard") {
+                    CinemaRatingsScorecardSection(
+                        meta = meta,
+                        isSeries = isSeries,
+                        tmdbRating = tmdbRating.takeIf { showStandardOverallRatings },
+                        mdbListRatings = visibleMdbListRatings,
+                        modifier = Modifier.showWhenLow(cinemaMotion)
+                    )
+                }
+                if (isSeries && meta.videos.isNotEmpty()) {
+                    item(key = "cinema_binge_time", contentType = "binge_time") {
+                        CinemaBingeTimeSection(
+                            meta = meta,
+                            modifier = Modifier.showWhenLow(cinemaMotion)
+                        )
                     }
                 }
             }
@@ -3544,6 +3571,54 @@ private fun MetaDetailsContent(
                 }
             }
         }
+        }
+
+        if (showDetailOptionsDialog) {
+            CinemaDetailOptionsDialog(
+                title = meta.name,
+                isInLibrary = isInLibrary,
+                canToggleWatched = meta.isWatchedAsOneItem(),
+                isMovieWatched = isMovieWatched,
+                isMovieWatchedPending = isMovieWatchedPending,
+                showRandomEpisodeButton = showRandomEpisodeButton,
+                shuffleEnabled = episodeShuffle.enabled,
+                hasCustomBackdrop = customBackdropUrl != null,
+                onChangeBackdrop = { showBackdropPickerDialog = true },
+                onToggleLibrary = onToggleLibrary,
+                onManageLists = onLibraryLongPress,
+                onToggleWatched = onToggleMovieWatched,
+                onReadFullDescription = { showSynopsisOverlay = true },
+                onRandomEpisode = {
+                    if (!episodeShuffle.enabled) {
+                        showRandomEpisodeOverlay = true
+                    } else if (!stoppingShuffle) {
+                        stoppingShuffle = true
+                        coroutineScope.launch {
+                            try {
+                                onEpisodeShuffleChange(episodeShuffle.copy(enabled = false))
+                            } finally {
+                                stoppingShuffle = false
+                            }
+                        }
+                    }
+                },
+                onDismiss = { showDetailOptionsDialog = false }
+            )
+        }
+
+        if (showBackdropPickerDialog) {
+            CinemaBackdropPickerDialog(
+                meta = meta,
+                currentBackdropUrl = backdropDataUrl,
+                hasCustomBackdrop = customBackdropUrl != null,
+                onSelectBackdrop = { url ->
+                    com.nuvio.tv.core.player.JioStbPreferences.setCustomBackdrop(localContext, meta.id, url)
+                },
+                onResetDefault = {
+                    com.nuvio.tv.core.player.JioStbPreferences.clearCustomBackdrop(localContext, meta.id)
+                },
+                onDismiss = { showBackdropPickerDialog = false }
+            )
         }
 
         seasonOptionsDialogSeason?.let { season ->

@@ -41,8 +41,8 @@ object CinemaTokens {
     val PillRadius = 26.dp
     val PanelRadius = 28.dp
     val CaptionHeight = 28.dp
-    val ContinueWatchingWidth = 160.dp
-    val ContinueWatchingHeight = 114.dp
+    val ContinueWatchingWidth = 272.dp
+    val ContinueWatchingHeight = 153.dp
 
     /** Buttons over artwork: dark glass that takes half the light. Rows inside panels use [GlassFill]. */
     val GlassControl = Color.Black.copy(alpha = 0.5f)

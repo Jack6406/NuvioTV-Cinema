@@ -1000,6 +1000,15 @@ fun ContinueWatchingCard(
         ) {
             // What is left for something begun, what is coming for something new.
             val state = if (hideAiredBadge && progress == null) null else badgeText
+            val cwLogoUrl = when (item) {
+                is ContinueWatchingItem.InProgress -> item.progress.logo
+                is ContinueWatchingItem.NextUp -> item.info.logo
+            }
+            val cwRatingValue: Double? = when (item) {
+                is ContinueWatchingItem.InProgress -> item.mdbListRatings?.imdb ?: item.episodeImdbRating?.toDouble()
+                is ContinueWatchingItem.NextUp -> item.info.imdbRating?.toDouble()
+            }
+            val cwRatingText = cwRatingValue?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
             ContinueWatchingFace(
                 picture = imageRequest.takeUnless { effectiveImageModel.isNullOrBlank() },
                 onPictureError = {
@@ -1013,7 +1022,9 @@ fun ContinueWatchingCard(
                 name = titleText,
                 progress = progress?.let { progressFraction },
                 label = listOfNotNull(episodeStr, state).joinToString(" · "),
-                focused = isFocused
+                focused = isFocused,
+                logoUrl = cwLogoUrl,
+                ratingText = cwRatingText
             )
             if (item.shufflePlayback) EpisodeShuffleBadge(Modifier.align(Alignment.TopStart))
         }

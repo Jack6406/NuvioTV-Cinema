@@ -3,6 +3,7 @@ package com.nuvio.tv.data.repository
 import com.nuvio.tv.core.trakt.traktBestBackdropUrl
 import com.nuvio.tv.core.trakt.traktBestLandscapeUrl
 import com.nuvio.tv.core.trakt.traktBestLogoUrl
+import com.nuvio.tv.core.trakt.traktBestPosterUrl
 import com.nuvio.tv.data.remote.api.TraktApi
 import com.nuvio.tv.data.remote.dto.trakt.TraktIdsDto
 import com.nuvio.tv.data.remote.dto.trakt.TraktImagesDto
@@ -265,7 +266,9 @@ private fun toMetaPreviewInternal(
     val contentId = normalizeContentId(ids, fallback = fallbackId)
     if (contentId.isBlank()) return null
 
-    val poster = imagesValue.traktBestLandscapeUrl()
+    val portraitPoster = imagesValue.traktBestPosterUrl()
+    val landscapeFallback = imagesValue.traktBestLandscapeUrl()
+    val resolvedPoster = portraitPoster ?: landscapeFallback
     val background = imagesValue.traktBestBackdropUrl()
     val logo = imagesValue.traktBestLogoUrl()
     val releaseInfo = year?.toString() ?: extractYear(releaseDate)?.toString()
@@ -275,8 +278,8 @@ private fun toMetaPreviewInternal(
         type = defaultType,
         rawType = rawType,
         name = normalizedTitle,
-        poster = poster,
-        posterShape = PosterShape.LANDSCAPE,
+        poster = resolvedPoster,
+        posterShape = if (portraitPoster != null) PosterShape.POSTER else PosterShape.LANDSCAPE,
         background = background,
         logo = logo,
         description = overview?.trim()?.takeIf { it.isNotBlank() },
@@ -291,8 +294,8 @@ private fun toMetaPreviewInternal(
         country = countryValue?.trim()?.takeIf { it.isNotBlank() },
         imdbId = ids?.imdb?.takeIf { it.isNotBlank() },
         slug = ids?.slug?.takeIf { it.isNotBlank() },
-        landscapePoster = background,
-        rawPosterUrl = poster
+        landscapePoster = landscapeFallback ?: background,
+        rawPosterUrl = resolvedPoster
     )
 }
 
