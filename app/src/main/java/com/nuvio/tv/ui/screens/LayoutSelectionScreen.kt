@@ -109,30 +109,9 @@ fun LayoutSelectionScreen(
             ) {
                 LayoutOptionCard(
                     layout = HomeLayout.CINEMA,
-                    isSelected = selectedLayout == HomeLayout.CINEMA,
+                    isSelected = true,
                     onSelect = { selectedLayout = HomeLayout.CINEMA },
-                    modifier = Modifier.weight(1f)
-                )
-
-                LayoutOptionCard(
-                    layout = HomeLayout.MODERN,
-                    isSelected = selectedLayout == HomeLayout.MODERN,
-                    onSelect = { selectedLayout = HomeLayout.MODERN },
-                    modifier = Modifier.weight(1f)
-                )
-
-                LayoutOptionCard(
-                    layout = HomeLayout.GRID,
-                    isSelected = selectedLayout == HomeLayout.GRID,
-                    onSelect = { selectedLayout = HomeLayout.GRID },
-                    modifier = Modifier.weight(1f)
-                )
-
-                LayoutOptionCard(
-                    layout = HomeLayout.CLASSIC,
-                    isSelected = selectedLayout == HomeLayout.CLASSIC,
-                    onSelect = { selectedLayout = HomeLayout.CLASSIC },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.width(240.dp)
                 )
             }
 

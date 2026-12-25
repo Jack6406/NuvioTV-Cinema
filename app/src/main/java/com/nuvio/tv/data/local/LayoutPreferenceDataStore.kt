@@ -166,13 +166,8 @@ class LayoutPreferenceDataStore @Inject constructor(
     private fun positiveOrDefault(value: Int?, defaultValue: Int): Int =
         value?.takeIf { it > 0 } ?: defaultValue
 
-    val selectedLayout: Flow<HomeLayout> = profileFlow { prefs ->
-        val layoutName = prefs[layoutKey] ?: HomeLayout.CINEMA.name
-        try {
-            HomeLayout.valueOf(layoutName)
-        } catch (e: IllegalArgumentException) {
-            HomeLayout.CINEMA
-        }
+    val selectedLayout: Flow<HomeLayout> = profileFlow { _ ->
+        HomeLayout.CINEMA
     }
 
     val continueWatchingEnabled: Flow<Boolean> = profileFlow { prefs ->
@@ -194,8 +189,8 @@ class LayoutPreferenceDataStore @Inject constructor(
             ?: CalendarViewMode.MONTH
     }
 
-    val hasChosenLayout: Flow<Boolean> = profileFlow { prefs ->
-        prefs[hasChosenKey] ?: false
+    val hasChosenLayout: Flow<Boolean> = profileFlow { _ ->
+        true
     }
 
     val heroCatalogSelections: Flow<List<String>> = profileFlow { prefs ->
@@ -553,7 +548,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     suspend fun setLayout(layout: HomeLayout) {
         store().edit { prefs ->
             val hadChosenLayout = prefs[hasChosenKey] ?: false
-            prefs[layoutKey] = layout.name
+            prefs[layoutKey] = HomeLayout.CINEMA.name
             if (
                 layout == HomeLayout.MODERN &&
                 !hadChosenLayout &&
