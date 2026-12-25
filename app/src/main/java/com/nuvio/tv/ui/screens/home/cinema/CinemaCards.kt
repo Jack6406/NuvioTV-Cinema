@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import androidx.compose.ui.draw.clip
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.nuvio.tv.core.image.rememberImageRevalidationKey
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL

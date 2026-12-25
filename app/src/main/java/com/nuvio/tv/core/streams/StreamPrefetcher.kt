@@ -78,17 +78,17 @@ class StreamPrefetcher @Inject constructor(
 
             // 1. Resolution
             when {
-                Regex("\b(2160p|4k|uhd)\b").containsMatchIn(lower) -> out += "4K"
-                Regex("\b1080p\b").containsMatchIn(lower) -> out += "1080p"
-                Regex("\b720p\b").containsMatchIn(lower) -> out += "720p"
+                Regex("""\b(2160p|4k|uhd)\b""").containsMatchIn(lower) -> out += "4K"
+                Regex("""\b1080p\b""").containsMatchIn(lower) -> out += "1080p"
+                Regex("""\b720p\b""").containsMatchIn(lower) -> out += "720p"
                 !stream.quality.isNullOrBlank() -> out += stream.quality.trim()
             }
 
             // 2. HDR format
-            val hasDv = Regex("\b(dolby\s*vision|dovi|dv)\b").containsMatchIn(lower)
-            val hasHdr10Plus = Regex("hdr10\+").containsMatchIn(lower)
-            val hasHdr10 = Regex("\bhdr10\b").containsMatchIn(lower)
-            val hasHdr = Regex("\bhdr\b").containsMatchIn(lower)
+            val hasDv = Regex("""\b(dolby\s*vision|dovi|dv)\b""").containsMatchIn(lower)
+            val hasHdr10Plus = Regex("""hdr10\+""").containsMatchIn(lower)
+            val hasHdr10 = Regex("""\bhdr10\b""").containsMatchIn(lower)
+            val hasHdr = Regex("""\bhdr\b""").containsMatchIn(lower)
             when {
                 hasDv && (hasHdr10Plus || hasHdr10 || hasHdr) -> out += "DV · HDR10"
                 hasDv -> out += "DV"
@@ -99,26 +99,26 @@ class StreamPrefetcher @Inject constructor(
 
             // 3. Audio
             when {
-                Regex("\batmos\b").containsMatchIn(lower) -> out += "Atmos"
-                Regex("\btruehd\b").containsMatchIn(lower) -> out += "TrueHD"
-                Regex("\bdts[-.\s]?hd\b").containsMatchIn(lower) -> out += "DTS-HD"
-                Regex("\b(ddp|dd\+|eac3)\b").containsMatchIn(lower) -> out += "DD+"
-                Regex("\b7\.1\b").containsMatchIn(lower) -> out += "7.1"
-                Regex("\b5\.1\b").containsMatchIn(lower) -> out += "5.1"
+                Regex("""\batmos\b""").containsMatchIn(lower) -> out += "Atmos"
+                Regex("""\btruehd\b""").containsMatchIn(lower) -> out += "TrueHD"
+                Regex("""\bdts[-.\s]?hd\b""").containsMatchIn(lower) -> out += "DTS-HD"
+                Regex("""\b(ddp|dd\+|eac3)\b""").containsMatchIn(lower) -> out += "DD+"
+                Regex("""\b7\.1\b""").containsMatchIn(lower) -> out += "7.1"
+                Regex("""\b5\.1\b""").containsMatchIn(lower) -> out += "5.1"
             }
 
             // 4. Source / Rip type
             when {
-                Regex("\bremux\b").containsMatchIn(lower) -> out += "Remux"
-                Regex("\b(blu[-.\s]?ray|bdrip|brrip)\b").containsMatchIn(lower) -> out += "BluRay"
-                Regex("\bweb[-.\s]?dl\b").containsMatchIn(lower) -> out += "WEB-DL"
-                Regex("\bwebrip\b").containsMatchIn(lower) -> out += "WEBRip"
+                Regex("""\bremux\b""").containsMatchIn(lower) -> out += "Remux"
+                Regex("""\b(blu[-.\s]?ray|bdrip|brrip)\b""").containsMatchIn(lower) -> out += "BluRay"
+                Regex("""\bweb[-.\s]?dl\b""").containsMatchIn(lower) -> out += "WEB-DL"
+                Regex("""\bwebrip\b""").containsMatchIn(lower) -> out += "WEBRip"
             }
 
             // 5. Video Codec
             when {
-                Regex("\b(hevc|h\.?265|x265)\b").containsMatchIn(lower) -> out += "HEVC"
-                Regex("\bav1\b").containsMatchIn(lower) -> out += "AV1"
+                Regex("""\b(hevc|h\.?265|x265)\b""").containsMatchIn(lower) -> out += "HEVC"
+                Regex("""\bav1\b""").containsMatchIn(lower) -> out += "AV1"
             }
 
             // 6. Cached / Debrid tag
@@ -129,7 +129,7 @@ class StreamPrefetcher @Inject constructor(
             }
 
             // 7. File size
-            val sizeMatch = Regex("(\d+(?:\.\d+)?)\s*(gb|mb)", RegexOption.IGNORE_CASE).find(raw)
+            val sizeMatch = Regex("""(\d+(?:\.\d+)?)\s*(gb|mb)""", RegexOption.IGNORE_CASE).find(raw)
             if (sizeMatch != null) {
                 val num = sizeMatch.groupValues[1]
                 val unit = sizeMatch.groupValues[2].uppercase()

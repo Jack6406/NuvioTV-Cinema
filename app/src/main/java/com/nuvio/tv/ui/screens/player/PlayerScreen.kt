@@ -1450,7 +1450,7 @@ fun PlayerScreen(
             type = uiState.contentType,
             description = uiState.description,
             cast = uiState.castMembers,
-            contentId = uiState.contentId,
+            contentId = uiState.currentVideoId?.substringBefore(":"),
             backdrop = uiState.backdrop,
             showClock = !uiState.isLive,
             modifier = Modifier

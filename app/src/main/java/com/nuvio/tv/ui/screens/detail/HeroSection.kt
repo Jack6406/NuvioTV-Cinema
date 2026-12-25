@@ -424,9 +424,9 @@ fun HeroContentSection(
 
                         // Auto-fade winning prefetched stream badges (below ratings, above description)
                         val prefetchedBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningBadgesByVideoId.collectAsState()
-                        val winningStreamBadges = remember(prefetchedBadgesMap, meta.id, meta.imdbId, nextToWatch?.videoId, nextEpisode?.id) {
+                        val winningStreamBadges = remember(prefetchedBadgesMap, meta.id, meta.imdbId, nextToWatch?.nextVideoId, nextEpisode?.id) {
                             listOfNotNull(
-                                nextToWatch?.videoId,
+                                nextToWatch?.nextVideoId,
                                 nextEpisode?.id,
                                 meta.id,
                                 meta.imdbId

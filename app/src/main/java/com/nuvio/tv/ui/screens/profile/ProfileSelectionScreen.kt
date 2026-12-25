@@ -40,6 +40,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import coil3.request.crossfade
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -833,8 +835,12 @@ private fun ProfileSelectionBackground(
     profileBackground: ProfileBackgroundArtwork?,
     continueWatchingBackdrop: String? = null
 ) {
-    val effectiveBackdrop = continueWatchingBackdrop?.takeIf { it.isNotBlank() }
-        ?: profileBackground?.backdropUrl?.takeIf { it.isNotBlank() }
+    val fallbackBackground: Any? = when (profileBackground) {
+        is ProfileBackgroundArtwork.Custom -> profileBackground.url.takeIf { it.isNotBlank() }
+        is ProfileBackgroundArtwork.Catalog -> profileBackground.background.imageFile
+        null -> null
+    }
+    val effectiveBackdrop: Any? = continueWatchingBackdrop?.takeIf { it.isNotBlank() } ?: fallbackBackground
     val bgColor = NuvioTheme.colors.Background
     val animatedAccent by animateColorAsState(
         targetValue = focusedAvatarColor,
