@@ -1,0 +1,61 @@
+name
+:
+Build Nuvio Cinema APK
+
+Copy path
+
+on
+:
+
+Copy path
+
+push
+:
+
+Copy path
+
+branches
+:
+2 items
+
+Copy path
+
+pull_request
+:
+
+Copy path
+
+branches
+:
+2 items
+
+Copy path
+workflow_dispatch
+:
+null
+
+Copy path
+
+jobs
+:
+
+Copy path
+
+build-apk
+:
+
+Copy path
+name
+:
+Assemble Full Release APKs (arm64-v8a & armeabi-v7a)
+
+Copy path
+runs-on
+:
+ubuntu-24.04
+
+Copy path
+
+steps
+:
+10 items
