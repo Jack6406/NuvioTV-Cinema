@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -262,6 +263,22 @@ fun ThemeSettingsContent(
                         }
                     )
                 }
+                val projectorCalmContext = androidx.compose.ui.platform.LocalContext.current
+                LaunchedEffect(projectorCalmContext) {
+                    com.nuvio.tv.core.player.JioStbPreferences.ensureLoaded(projectorCalmContext)
+                }
+                val projectorColorCalmEnabled by com.nuvio.tv.core.player.JioStbPreferences.projectorColorCalmEnabled.collectAsState()
+                SettingsToggleRow(
+                    title = "Projector Color-Calm UI",
+                    subtitle = "Gently dims bright browse & menu screens in a dark room; automatically off during playback",
+                    checked = projectorColorCalmEnabled,
+                    onToggle = {
+                        com.nuvio.tv.core.player.JioStbPreferences.setProjectorColorCalmEnabled(
+                            projectorCalmContext,
+                            !projectorColorCalmEnabled
+                        )
+                    }
+                )
             }
 
             SettingsGroupCard(
@@ -601,6 +618,12 @@ private fun AppTheme.localizedName(): String = when (this) {
     AppTheme.ROSE_GOLD -> stringResource(R.string.theme_color_rose_gold)
     AppTheme.ARCTIC_BLUE -> stringResource(R.string.theme_color_arctic_blue)
     AppTheme.GRAPHITE -> stringResource(R.string.theme_color_graphite)
+    AppTheme.NETFLIX_RED -> displayName
+    AppTheme.MX_PLAYER_BLUE -> displayName
+    AppTheme.EMBY_GREEN -> displayName
+    AppTheme.PRIME_CYAN -> displayName
+    AppTheme.PLEX_GOLD -> displayName
+    AppTheme.CRUNCHYROLL_ORANGE -> displayName
     AppTheme.CRIMSON -> stringResource(R.string.theme_color_crimson)
     AppTheme.OCEAN -> stringResource(R.string.theme_color_ocean)
     AppTheme.VIOLET -> stringResource(R.string.theme_color_violet)

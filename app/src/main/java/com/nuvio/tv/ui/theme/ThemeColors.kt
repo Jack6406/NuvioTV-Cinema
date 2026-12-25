@@ -27,6 +27,56 @@ data class ThemeColorPalette(
 )
 
 object ThemeColors {
+    val NetflixRed = ThemeColorPalette(
+        secondary = Color(0xFFE50914),
+        secondaryVariant = Color(0xFFB20710),
+        focusRing = Color(0xFFFF4D55),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
+    val MxPlayerBlue = ThemeColorPalette(
+        secondary = Color(0xFF1E88E5),
+        secondaryVariant = Color(0xFF1565C0),
+        focusRing = Color(0xFF64B5F6),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
+    val EmbyGreen = ThemeColorPalette(
+        secondary = Color(0xFF52B54B),
+        secondaryVariant = Color(0xFF388E3C),
+        focusRing = Color(0xFF81C784),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
+    val PrimeCyan = ThemeColorPalette(
+        secondary = Color(0xFF00A8E1),
+        secondaryVariant = Color(0xFF0277BD),
+        focusRing = Color(0xFF4FC3F7),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
+    val PlexGold = ThemeColorPalette(
+        secondary = Color(0xFFE5A00D),
+        secondaryVariant = Color(0xFFC68400),
+        onSecondary = NuvioPrimitives.neutral925,
+        onSecondaryVariant = NuvioPrimitives.neutral925,
+        focusRing = Color(0xFFFFD54F),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
+    val CrunchyrollOrange = ThemeColorPalette(
+        secondary = Color(0xFFF47521),
+        secondaryVariant = Color(0xFFD85A0A),
+        focusRing = Color(0xFFFFA040),
+        focusBackground = Color(0xFF2B2B2E),
+        backgroundCard = NuvioPrimitives.neutral850
+    )
+
     val Crimson = ThemeColorPalette(
         secondary = NuvioPrimitives.red500,
         secondaryVariant = NuvioPrimitives.red600,
@@ -102,6 +152,12 @@ object ThemeColors {
             AppTheme.ROSE_GOLD -> SupporterThemeColors.RoseGold
             AppTheme.ARCTIC_BLUE -> SupporterThemeColors.ArcticBlue
             AppTheme.GRAPHITE -> SupporterThemeColors.Graphite
+            AppTheme.NETFLIX_RED -> NetflixRed
+            AppTheme.MX_PLAYER_BLUE -> MxPlayerBlue
+            AppTheme.EMBY_GREEN -> EmbyGreen
+            AppTheme.PRIME_CYAN -> PrimeCyan
+            AppTheme.PLEX_GOLD -> PlexGold
+            AppTheme.CRUNCHYROLL_ORANGE -> CrunchyrollOrange
             AppTheme.CRIMSON -> Crimson
             AppTheme.OCEAN -> Ocean
             AppTheme.VIOLET -> Violet

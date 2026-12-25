@@ -1320,6 +1320,15 @@ open class MainActivity : ComponentActivity() {
                                     !isTrailerPlaying,
                                 onShown = { trailerPlayerPool.stop() }
                             )
+                            val projectorColorCalmEnabled by com.nuvio.tv.core.player.JioStbPreferences.projectorColorCalmEnabled.collectAsState()
+                            val onPlayerRoute = currentRoute?.startsWith("player/") == true
+                            if (projectorColorCalmEnabled && !onPlayerRoute) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(androidx.compose.ui.graphics.Color(0x2E090C10))
+                                )
+                            }
                         }
                     }
                 } 

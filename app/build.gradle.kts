@@ -73,6 +73,26 @@ val localProperties = Properties().apply {
     if (localPropertiesFile.exists()) {
         load(localPropertiesFile.inputStream())
     }
+    if (
+        getProperty("TRAKT_CLIENT_ID").isNullOrBlank() ||
+        getProperty("TRAKT_CLIENT_SECRET").isNullOrBlank() ||
+        getProperty("SIMKL_CLIENT_ID").isNullOrBlank() ||
+        getProperty("MDBLIST_CLIENT_ID").isNullOrBlank() ||
+        getProperty("TMDB_API_KEY").isNullOrBlank()
+    ) {
+        runCatching {
+            val scriptFile = rootProject.file("app/extract_official_keys.py")
+            if (scriptFile.exists()) {
+                ProcessBuilder("python3", scriptFile.absolutePath, rootProject.projectDir.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                    .waitFor()
+                if (localPropertiesFile.exists()) {
+                    load(localPropertiesFile.inputStream())
+                }
+            }
+        }
+    }
 }
 
 val devProperties = Properties().apply {

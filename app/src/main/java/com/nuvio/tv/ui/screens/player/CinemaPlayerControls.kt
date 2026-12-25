@@ -356,6 +356,9 @@ internal fun CinemaMoreMenu(
     modifier: Modifier
 ) {
     val open = uiState.showMoreDialog
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
+    val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
     var speeds by remember { mutableStateOf(false) }
     LaunchedEffect(open) { if (open) speeds = false }
     BackHandler(enabled = open && speeds) { speeds = false }
@@ -401,6 +404,20 @@ internal fun CinemaMoreMenu(
             label = stringResource(R.string.cinema_player_picture_size),
             detail = stringResource(uiState.aspectMode.labelResId),
             onClick = actions.aspect
+        )
+        rows += CinemaMenuRow.Choice(
+            key = "visual_enhancer",
+            label = "Visual Enhancer",
+            detail = visualEnhancerMode.label,
+            checked = visualEnhancerMode != com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL,
+            onClick = { com.nuvio.tv.core.player.JioStbPreferences.cycleVisualEnhancerMode(context) }
+        )
+        rows += CinemaMenuRow.Choice(
+            key = "dark_scene_lift",
+            label = "Dark-Scene Lift",
+            detail = if (darkSceneLiftEnabled) "On" else "Off",
+            checked = darkSceneLiftEnabled,
+            onClick = { com.nuvio.tv.core.player.JioStbPreferences.setDarkSceneLiftEnabled(context, !darkSceneLiftEnabled) }
         )
         command("stream", stringResource(R.string.cinema_player_stream_details), action = actions.streamInfo)
         actions.party?.let {

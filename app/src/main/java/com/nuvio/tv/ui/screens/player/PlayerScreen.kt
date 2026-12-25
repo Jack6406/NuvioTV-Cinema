@@ -110,6 +110,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -1464,6 +1465,88 @@ fun PlayerScreen(
                 .zIndex(2.6f)
                 .then(playerControlsDim)
         )
+
+        val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
+        if (visualEnhancerMode != com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL && uiState.error == null) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(0.45f)
+                    .graphicsLayer { alpha = 0.99f }
+            ) {
+                val w = size.width
+                val h = size.height
+                val center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f)
+                val maxRadius = size.maxDimension * 0.76f
+                when (visualEnhancerMode) {
+                    com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL -> Unit
+                    com.nuvio.tv.core.player.VisualEnhancerMode.VIVID -> {
+                        drawRect(
+                            color = Color(0xFFF2F9FF).copy(alpha = 0.13f),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFFFFFFF).copy(alpha = 0.18f),
+                                    Color(0xFFDDF0FF).copy(alpha = 0.10f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = maxRadius
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Overlay
+                        )
+                    }
+                    com.nuvio.tv.core.player.VisualEnhancerMode.CINEMA -> {
+                        drawRect(
+                            color = Color(0xFFE8F4FF).copy(alpha = 0.085f),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFF0F8FF).copy(alpha = 0.20f),
+                                    Color(0xFFD2ECFF).copy(alpha = 0.12f),
+                                    Color(0xFF90CAF9).copy(alpha = 0.05f)
+                                ),
+                                center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.46f),
+                                radius = maxRadius
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Overlay
+                        )
+                    }
+                    com.nuvio.tv.core.player.VisualEnhancerMode.SHARP -> {
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF64DFDF).copy(alpha = 0.11f),
+                                    Color(0xFFF0F8FF).copy(alpha = 0.15f),
+                                    Color(0xFF48BFE3).copy(alpha = 0.12f)
+                                ),
+                                start = androidx.compose.ui.geometry.Offset.Zero,
+                                end = androidx.compose.ui.geometry.Offset(w, h)
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Overlay
+                        )
+                        drawRect(
+                            color = Color(0xFFE8F4FF).copy(alpha = 0.04f),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.Screen
+                        )
+                    }
+                }
+            }
+        }
+
+        val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
+        if (darkSceneLiftEnabled && uiState.error == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x14FFFDF5))
+                    .zIndex(0.5f)
+            )
+        }
 
         if (uiState.playerStatsHudEnabled && uiState.playerStatsHudButtonAvailable && uiState.error == null) {
             PlayerDebugStatsOverlay(

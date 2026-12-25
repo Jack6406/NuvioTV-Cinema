@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -167,6 +168,37 @@ internal fun PlaybackVideoSection(
             enabled = enabled
         )
     }
+
+    val context = LocalContext.current
+    LaunchedEffect(context) {
+        com.nuvio.tv.core.player.JioStbPreferences.ensureLoaded(context)
+    }
+    val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
+    val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
+    val minimalStatsPillEnabled by com.nuvio.tv.core.player.JioStbPreferences.minimalStatsPillEnabled.collectAsState()
+
+    SettingsSectionLabel(text = "Projector & Picture (XGIMI Elfin Flip)")
+    SettingsActionRow(
+        title = "Visual Enhancer",
+        subtitle = visualEnhancerMode.description,
+        value = visualEnhancerMode.label,
+        enabled = enabled,
+        onClick = { com.nuvio.tv.core.player.JioStbPreferences.cycleVisualEnhancerMode(context) }
+    )
+    SettingsToggleRow(
+        title = "Dark-Scene Gamma Lift",
+        subtitle = "Subtle DLP shadow toe-lift for dark HDR10 scenes without washing out blacks",
+        checked = darkSceneLiftEnabled,
+        onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setDarkSceneLiftEnabled(context, !darkSceneLiftEnabled) },
+        enabled = enabled
+    )
+    SettingsToggleRow(
+        title = "Minimal Stats Pill",
+        subtitle = "Compact 1-line playback HUD (4K · HDR10 · Codec · Bitrate · Buffer · Drops)",
+        checked = minimalStatsPillEnabled,
+        onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setMinimalStatsPillEnabled(context, !minimalStatsPillEnabled) },
+        enabled = enabled
+    )
 }
 
 @Composable

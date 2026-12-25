@@ -35,10 +35,47 @@ enum class StreamSelectionProfile(val id: String, val label: String, val descrip
     }
 }
 
+enum class VisualEnhancerMode(val id: String, val label: String, val description: String) {
+    ORIGINAL(
+        id = "original",
+        label = "Original",
+        description = "Untouched native stream picture"
+    ),
+    VIVID(
+        id = "vivid",
+        label = "Vivid",
+        description = "Higher APL lumen boost & punchy highlights for ambient rooms"
+    ),
+    CINEMA(
+        id = "cinema",
+        label = "Cinema",
+        description = "XGIMI Elfin Flip HDR10 shadow toe-lift & specular balance"
+    ),
+    SHARP(
+        id = "sharp",
+        label = "Sharp",
+        description = "Crisp cool-balanced micro-contrast & clarity"
+    );
+
+    fun next(): VisualEnhancerMode = when (this) {
+        ORIGINAL -> VIVID
+        VIVID -> CINEMA
+        CINEMA -> SHARP
+        SHARP -> ORIGINAL
+    }
+
+    companion object {
+        fun fromId(raw: String?): VisualEnhancerMode =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: ORIGINAL
+    }
+}
+
 /**
  * Persistent preferences for Jio STB + XGIMI Elfin Flip projector optimizations:
- * Stream Brain profile, Airtel FUP Guard file-size cap, Fast 500ms Playback Start,
- * Speculative Stream Prefetch, and Session Dead-Link Blacklist.
+ * Phase 1: Stream Brain profile, Airtel FUP Guard file-size cap, Fast 500ms Playback Start,
+ *          Speculative Stream Prefetch, and Session Dead-Link Blacklist.
+ * Phase 2: Visual Enhancer (Original/Vivid/Cinema/Sharp), Dark-Scene Gamma Lift,
+ *          Minimal Stats Pill, and Projector Color-Calm UI.
  */
 object JioStbPreferences {
     private const val PREFS_NAME = "nuvio_cinema_jio_stb_prefs"
@@ -47,6 +84,10 @@ object JioStbPreferences {
     private const val KEY_DEAD_LINK_AUTO_SKIP = "dead_link_auto_skip"
     private const val KEY_FAST_PLAYBACK_START = "fast_playback_start_enabled"
     private const val KEY_PREFETCH_ON_OPEN = "prefetch_on_open_enabled"
+    private const val KEY_VISUAL_ENHANCER_MODE = "visual_enhancer_mode"
+    private const val KEY_DARK_SCENE_LIFT = "dark_scene_lift_enabled"
+    private const val KEY_MINIMAL_STATS_PILL = "minimal_stats_pill_enabled"
+    private const val KEY_PROJECTOR_COLOR_CALM = "projector_color_calm_enabled"
 
     /** Allowed FUP Guard presets in GB (0 = No Limit). */
     val FUP_CAP_OPTIONS_GB: List<Int> = listOf(0, 35, 25, 15)
@@ -69,6 +110,18 @@ object JioStbPreferences {
     private val _prefetchOnOpenEnabled = MutableStateFlow(true)
     val prefetchOnOpenEnabled: StateFlow<Boolean> = _prefetchOnOpenEnabled.asStateFlow()
 
+    private val _visualEnhancerMode = MutableStateFlow(VisualEnhancerMode.ORIGINAL)
+    val visualEnhancerMode: StateFlow<VisualEnhancerMode> = _visualEnhancerMode.asStateFlow()
+
+    private val _darkSceneLiftEnabled = MutableStateFlow(false)
+    val darkSceneLiftEnabled: StateFlow<Boolean> = _darkSceneLiftEnabled.asStateFlow()
+
+    private val _minimalStatsPillEnabled = MutableStateFlow(true)
+    val minimalStatsPillEnabled: StateFlow<Boolean> = _minimalStatsPillEnabled.asStateFlow()
+
+    private val _projectorColorCalmEnabled = MutableStateFlow(false)
+    val projectorColorCalmEnabled: StateFlow<Boolean> = _projectorColorCalmEnabled.asStateFlow()
+
     /** Session-scoped blacklist of dead/failed stream URLs or hashes so auto-skip never retries them. */
     private val sessionBlacklistedUrls = ConcurrentHashMap.newKeySet<String>()
 
@@ -80,6 +133,10 @@ object JioStbPreferences {
         _deadLinkAutoSkipEnabled.value = prefs.getBoolean(KEY_DEAD_LINK_AUTO_SKIP, true)
         _fastPlaybackStartEnabled.value = prefs.getBoolean(KEY_FAST_PLAYBACK_START, true)
         _prefetchOnOpenEnabled.value = prefs.getBoolean(KEY_PREFETCH_ON_OPEN, true)
+        _visualEnhancerMode.value = VisualEnhancerMode.fromId(prefs.getString(KEY_VISUAL_ENHANCER_MODE, null))
+        _darkSceneLiftEnabled.value = prefs.getBoolean(KEY_DARK_SCENE_LIFT, false)
+        _minimalStatsPillEnabled.value = prefs.getBoolean(KEY_MINIMAL_STATS_PILL, true)
+        _projectorColorCalmEnabled.value = prefs.getBoolean(KEY_PROJECTOR_COLOR_CALM, false)
         initialized = true
     }
 
@@ -150,6 +207,46 @@ object JioStbPreferences {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PREFETCH_ON_OPEN, enabled)
+            .apply()
+    }
+
+    fun setVisualEnhancerMode(context: Context, mode: VisualEnhancerMode) {
+        initialized = true
+        _visualEnhancerMode.value = mode
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_VISUAL_ENHANCER_MODE, mode.id)
+            .apply()
+    }
+
+    fun cycleVisualEnhancerMode(context: Context) {
+        setVisualEnhancerMode(context, _visualEnhancerMode.value.next())
+    }
+
+    fun setDarkSceneLiftEnabled(context: Context, enabled: Boolean) {
+        initialized = true
+        _darkSceneLiftEnabled.value = enabled
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DARK_SCENE_LIFT, enabled)
+            .apply()
+    }
+
+    fun setMinimalStatsPillEnabled(context: Context, enabled: Boolean) {
+        initialized = true
+        _minimalStatsPillEnabled.value = enabled
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_MINIMAL_STATS_PILL, enabled)
+            .apply()
+    }
+
+    fun setProjectorColorCalmEnabled(context: Context, enabled: Boolean) {
+        initialized = true
+        _projectorColorCalmEnabled.value = enabled
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PROJECTOR_COLOR_CALM, enabled)
             .apply()
     }
 
