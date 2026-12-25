@@ -138,11 +138,11 @@ android {
         // Its own id, so this fork installs next to the official app instead of replacing it.
         // (Switch to "com.nuvio.tv" rides a later stable build so an id change doesn't force a
         // re-sign-in during this card-fix build.)
-        applicationId = "com.nuvio.tv"
+        applicationId = "com.nuvio.cinema.custom"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1089
+        versionCode = 1089 + (providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.trim()?.toIntOrNull() ?: 0)
         versionName = "1.2.0-beta.10"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
@@ -223,7 +223,9 @@ android {
         create("release") {
             keyAlias = releaseKeyAliasValue
             keyPassword = releaseKeyPasswordValue
-            storeFile = releaseStoreFilePath?.let(::file) ?: file("../nuviotv.jks")
+            val bundledKeystore = file("keystore/nuvio-cinema.jks")
+            storeFile = releaseStoreFilePath?.let(::file)
+                ?: if (bundledKeystore.exists()) bundledKeystore else file("../nuviotv.jks")
             storePassword = releaseStorePasswordValue
             enableV1Signing = true
             enableV2Signing = true
@@ -265,10 +267,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (useDebugReleaseSigning) {
-                signingConfigs.getByName("debug")
-            } else {
+            signingConfig = if (file("keystore/nuvio-cinema.jks").exists() || !useDebugReleaseSigning) {
                 signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "false")
