@@ -601,7 +601,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 BitrateAwareLoadControl(
                     minBufferMs = bufferSettings.minBufferMs,
                     maxBufferMs = bufferSettings.maxBufferMs,
-                    bufferForPlaybackMs = bufferSettings.bufferForPlaybackMs,
+                    bufferForPlaybackMs = com.nuvio.tv.core.player.FastPlaybackStart.startBufferMs(bufferSettings.bufferForPlaybackMs),
                     bufferForPlaybackAfterRebufferMs = bufferSettings.bufferForPlaybackAfterRebufferMs,
                     // Allow buffering past the byte budget until the minimum time threshold is
                     // met. Without this, high-bitrate remux files (e.g. 100+ Mbps UHD MKV with
@@ -1181,9 +1181,10 @@ internal fun PlayerRuntimeController.initializePlayer(
                         "bufferEngine=${playerSettings.bufferEngineEnabled} parallel=${mediaSourceFactory.useParallelConnections} " +
                         "vodCache=${mediaSourceFactory.vodCacheEnabled} tunneling=$tunnelingActive"
                 )
+                val effectiveInitialUrl = com.nuvio.tv.core.player.PlaybackConnectionPrewarmer.lookupPrewarmedUrl(url)
                 val initialMediaSource = mediaSourceFactory.createMediaSource(
                     context = context,
-                    url = url,
+                    url = effectiveInitialUrl,
                     headers = headers,
                     subtitleConfigurations = startupSubtitleConfigurations,
                     subtitleRoutes = subtitleRoutes(startupSubtitlePreparation.attachedSubtitles),

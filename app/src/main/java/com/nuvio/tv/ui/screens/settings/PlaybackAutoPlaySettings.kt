@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.nuvio.tv.core.player.JioStbPreferences
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -98,6 +101,40 @@ internal fun PlaybackStreamSelectionSection(
             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.autoplay_mode_regex)
         },
         onClick = { onOpenDialog(PlaybackDialog.STREAM_AUTO_PLAY_MODE) }
+    )
+
+    val settingsContext = LocalContext.current
+    val streamProfile by JioStbPreferences.streamProfile.collectAsStateWithLifecycle()
+    val maxFupGb by JioStbPreferences.maxAutoPlayFileSizeGb.collectAsStateWithLifecycle()
+    val deadLinkAutoSkip by JioStbPreferences.deadLinkAutoSkipEnabled.collectAsStateWithLifecycle()
+    val fastPlaybackStart by JioStbPreferences.fastPlaybackStartEnabled.collectAsStateWithLifecycle()
+
+    SettingsActionRow(
+        title = "Stream Brain Profile",
+        subtitle = streamProfile.description,
+        value = streamProfile.label,
+        onClick = { JioStbPreferences.cycleStreamProfile(settingsContext) }
+    )
+
+    SettingsActionRow(
+        title = "FUP Guard Max File Size",
+        subtitle = "Auto-play ceiling to protect monthly data cap (0 = No Limit)",
+        value = JioStbPreferences.formatFupCapLabel(maxFupGb),
+        onClick = { JioStbPreferences.cycleMaxAutoPlayFileSizeGb(settingsContext) }
+    )
+
+    SettingsToggleRow(
+        title = "Fast Playback Start (500 ms)",
+        subtitle = "Sub-2-second start buffer, early-fire auto-play & 302 redirect prewarm",
+        checked = fastPlaybackStart,
+        onToggle = { JioStbPreferences.setFastPlaybackStartEnabled(settingsContext, !fastPlaybackStart) }
+    )
+
+    SettingsToggleRow(
+        title = "Dead-Link Auto-Skip",
+        subtitle = "Blacklist failed or stalled stream links for the rest of the session",
+        checked = deadLinkAutoSkip,
+        onToggle = { JioStbPreferences.setDeadLinkAutoSkipEnabled(settingsContext, !deadLinkAutoSkip) }
     )
 
     if (settings.streamAutoPlayMode == StreamAutoPlayMode.REGEX_MATCH) {

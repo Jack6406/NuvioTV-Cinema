@@ -131,6 +131,7 @@ class MetaDetailsViewModel @Inject constructor(
     val posterOptions: com.nuvio.tv.ui.components.posteroptions.PosterOptionsController,
     private val simklSyncRepository: com.nuvio.tv.data.simkl.SimklSyncRepository,
     private val simklTrackingHistoryWriter: com.nuvio.tv.data.simkl.SimklTrackingHistoryWriter,
+    private val streamPrefetcher: com.nuvio.tv.core.streams.StreamPrefetcher,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private val itemId: String = savedStateHandle["itemId"] ?: ""
@@ -869,6 +870,9 @@ class MetaDetailsViewModel @Inject constructor(
             }
 
             val metaLookupId = resolveMetaLookupId(itemId = itemId, itemType = itemType)
+            if (!isServerItem && itemType.equals("movie", ignoreCase = true) && metaLookupId.isNotBlank()) {
+                streamPrefetcher.prefetchOnOpen(type = itemType, videoId = metaLookupId)
+            }
             // Update effective content ID as early as possible so watch-progress
             // observers use the canonical (usually IMDB) ID, not the navigation ID.
             if (metaLookupId != itemId) {

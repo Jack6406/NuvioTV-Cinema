@@ -43,6 +43,12 @@ object StreamAutoPlaySelector {
     }
 
     private fun isPlayable(stream: Stream): Boolean {
+        if (JioStbPreferences.deadLinkAutoSkipEnabled.value &&
+            (JioStbPreferences.isBlacklistedForSession(stream.getStreamUrl() ?: stream.url) ||
+                JioStbPreferences.isBlacklistedForSession(stream.getEffectiveInfoHash()))
+        ) {
+            return false
+        }
         // External URL streams (e.g. error pages, web links) are not playable,
         // except nuvio:// links, which open a page inside Nuvio.
         if (stream.isExternal()) return stream.externalUrl?.startsWith("nuvio://", ignoreCase = true) == true
@@ -162,7 +168,11 @@ object StreamAutoPlaySelector {
 
         return when (mode) {
             StreamAutoPlayMode.MANUAL -> null
-            StreamAutoPlayMode.FIRST_STREAM -> candidateStreams.firstOrNull { isPlayable(it) }
+            StreamAutoPlayMode.FIRST_STREAM -> {
+                val playable = candidateStreams.filter { isPlayable(it) }
+                com.nuvio.tv.core.streams.TrashGuidesRanker.selectBest(playable)
+                    ?: playable.firstOrNull()
+            }
             StreamAutoPlayMode.REGEX_MATCH -> {
                 val pattern = regexPattern.trim()
 
@@ -210,7 +220,8 @@ object StreamAutoPlaySelector {
                 }
 
                 if (matchingStreams.isEmpty()) return null
-                matchingStreams.firstOrNull { isPlayable(it) }
+                com.nuvio.tv.core.streams.TrashGuidesRanker.selectBest(matchingStreams)
+                    ?: matchingStreams.firstOrNull { isPlayable(it) }
             }
 
         }

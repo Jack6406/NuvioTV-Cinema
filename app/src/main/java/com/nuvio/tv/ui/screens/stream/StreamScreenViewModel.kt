@@ -110,6 +110,7 @@ class StreamScreenViewModel @Inject constructor(
     private val serverPlayback: ServerPlayback,
     party: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
+    private val playbackConnectionPrewarmer: com.nuvio.tv.core.player.PlaybackConnectionPrewarmer,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private var autoPlayHandledForSession = false
@@ -717,6 +718,10 @@ class StreamScreenViewModel @Inject constructor(
                     )
                 }
                 if (selectedAutoPlayStream != null) {
+                    playbackConnectionPrewarmer.prewarm(
+                        url = selectedAutoPlayStream.getStreamUrl(),
+                        headers = selectedAutoPlayStream.behaviorHints?.proxyHeaders?.request
+                    )
                     resolvedAutoPlayTarget = true
                 }
 
@@ -926,11 +931,38 @@ class StreamScreenViewModel @Inject constructor(
                                     bingeGroupOnly = true
                                 )
                                 if (earlyMatch != null) {
+                                    playbackConnectionPrewarmer.prewarm(
+                                        url = earlyMatch.getStreamUrl(),
+                                        headers = earlyMatch.behaviorHints?.proxyHeaders?.request
+                                    )
                                     resolvedAutoPlayTarget = true
                                     autoSelectTriggered = true
                                     updateUiStateIfChanged {
                                         it.copy(
                                             autoPlayStream = earlyMatch,
+                                            showDirectAutoPlayOverlay = true
+                                        )
+                                    }
+                                }
+                            } else if (directFlowActive &&
+                                playerSettings.streamAutoPlayMode == StreamAutoPlayMode.FIRST_STREAM &&
+                                com.nuvio.tv.core.player.JioStbPreferences.fastPlaybackStartEnabled.value
+                            ) {
+                                val orderedStreams = StreamAutoPlaySelector.orderAddonStreams(
+                                    result.data, sourceOrder, preferredServerNames
+                                )
+                                val allStreams = orderedStreams.flattenInSearchOrder()
+                                val earlyQualityMatch = com.nuvio.tv.core.streams.TrashGuidesRanker.findEarlyFireMatch(allStreams)
+                                if (earlyQualityMatch != null) {
+                                    playbackConnectionPrewarmer.prewarm(
+                                        url = earlyQualityMatch.getStreamUrl(),
+                                        headers = earlyQualityMatch.behaviorHints?.proxyHeaders?.request
+                                    )
+                                    resolvedAutoPlayTarget = true
+                                    autoSelectTriggered = true
+                                    updateUiStateIfChanged {
+                                        it.copy(
+                                            autoPlayStream = earlyQualityMatch,
                                             showDirectAutoPlayOverlay = true
                                         )
                                     }
