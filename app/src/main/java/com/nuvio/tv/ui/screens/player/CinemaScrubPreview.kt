@@ -78,24 +78,26 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
         }
     }
 
-    // Point Echo engine at the active stream whenever stream URL / duration changes.
-    LaunchedEffect(echoEngine, url, canDecode, remote, player.isTorrentStream) {
-        if (!remote || !canDecode) {
-            echoEngine.setSources(emptyList())
+    // Point Echo engine at the active stream only after loading finishes so it never competes with playback init.
+    LaunchedEffect(echoEngine, url, canDecode, remote, player.isTorrentStream, player.showLoadingOverlay) {
+        if (!remote || !canDecode || player.showLoadingOverlay) {
+            if (!remote || !canDecode) runCatching { echoEngine.setSources(emptyList()) }
             return@LaunchedEffect
         }
-        val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, viewModel.getCurrentHeaders())
-        val source = SeekThumbnailSource.from(
-            url = url,
-            headers = headers,
-            isTorrent = player.isTorrentStream,
-            isLive = false,
-            mimeType = controller.currentStreamMimeType
-        )
-        echoEngine.titleKey = controller.currentVideoId ?: controller.contentId
-        echoEngine.setSources(listOfNotNull(source))
-        if (source != null) {
-            echoEngine.prepare()
+        runCatching {
+            val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, viewModel.getCurrentHeaders())
+            val source = SeekThumbnailSource.from(
+                url = url,
+                headers = headers,
+                isTorrent = player.isTorrentStream,
+                isLive = false,
+                mimeType = controller.currentStreamMimeType
+            )
+            echoEngine.titleKey = controller.currentVideoId ?: controller.contentId
+            echoEngine.setSources(listOfNotNull(source))
+            if (source != null) {
+                echoEngine.prepare()
+            }
         }
     }
 

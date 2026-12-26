@@ -774,84 +774,103 @@ internal fun PlayerRuntimeController.maybeLaunchFileSkipEvidenceAndCreditsFit() 
     val mimeType = currentStreamMimeType
     val titleKey = currentVideoId ?: contentId
 
-    skipFitJob = scope.launch(Dispatchers.IO) {
-        // Wait briefly for ExoPlayer/MPV to report media duration.
-        var durationMs = currentPlaybackDurationMs()
-        var attempts = 0
-        while (durationMs <= 0L && attempts < 20) {
-            delay(400L)
-            durationMs = currentPlaybackDurationMs()
-            attempts++
-        }
-        if (durationMs <= 60_000L || currentStreamUrl.trim() != url) return@launch
+    skipFitJob = scope.launch {
+        try {
+            // Stay on Main thread while reading ExoPlayer duration & wait until playback has actually started
+            // so we never touch ExoPlayer off-thread or compete with initial stream/codec startup on 2 GB STBs.
+            var durationMs = 0L
+            var attempts = 0
+            while (attempts < 45) {
+                if (currentStreamUrl.trim() != url) return@launch
+                val state = _uiState.value
+                val d = runCatching { currentPlaybackDurationMs() }.getOrDefault(0L)
+                if (!state.showLoadingOverlay && !state.isBuffering && d > 60_000L) {
+                    durationMs = d
+                    break
+                }
+                delay(500L)
+                attempts++
+            }
+            if (durationMs <= 60_000L || currentStreamUrl.trim() != url) return@launch
 
-        // Pass 1: MKV/MP4 container chapters + keyframe timestamps for exact cut snapping.
-        val evidence = runCatching {
-            com.nuvio.tv.core.player.seekpreview.FileSkipEvidence.read(
-                client = PlayerPlaybackNetworking.playbackHttpClient,
+            // Give playback 3 seconds of clean runway before reading container seek index.
+            delay(3_000L)
+            if (currentStreamUrl.trim() != url) return@launch
+
+            // Pass 1: MKV/MP4 container chapters + keyframe timestamps for exact cut snapping (pure IO).
+            val evidence = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.nuvio.tv.core.player.seekpreview.FileSkipEvidence.read(
+                        client = PlayerPlaybackNetworking.playbackHttpClient,
+                        url = url,
+                        headers = headers,
+                        userAgent = userAgent,
+                        durationMs = durationMs,
+                        keyframes = true
+                    )
+                }.getOrNull()
+            }
+
+            if (evidence != null && currentStreamUrl.trim() == url) {
+                fileSkipEvidence = evidence
+                recomputeMergedSkipIntervals()
+            }
+
+            // Pass 2: Thumbnail-based black-frame + lettering credits detector for Skip Outro / Movie Credits
+            // (only run if no chapter-based outro/credits already exists, saving RAM & decoder slots).
+            val alreadyHasChapterOutro = skipIntervals.any {
+                it.provider == "chapters" && it.type.lowercase() in setOf("outro", "ed", "ending", "movie-credits", "credits")
+            }
+            if (alreadyHasChapterOutro || currentStreamUrl.trim() != url) return@launch
+
+            val source = com.nuvio.tv.core.player.seekpreview.SeekThumbnailSource.from(
                 url = url,
                 headers = headers,
-                userAgent = userAgent,
-                durationMs = durationMs,
-                keyframes = true
-            )
-        }.getOrNull()
+                isTorrent = false,
+                isLive = false,
+                mimeType = mimeType
+            ) ?: return@launch
 
-        if (evidence != null && currentStreamUrl.trim() == url) {
-            withContext(Dispatchers.Main) {
-                if (currentStreamUrl.trim() == url) {
-                    fileSkipEvidence = evidence
-                    recomputeMergedSkipIntervals()
-                }
-            }
-        }
-
-        // Pass 2: Thumbnail-based black-frame + lettering credits detector for Skip Outro / Movie Credits.
-        val source = com.nuvio.tv.core.player.seekpreview.SeekThumbnailSource.from(
-            url = url,
-            headers = headers,
-            isTorrent = false,
-            isLive = false,
-            mimeType = mimeType
-        ) ?: return@launch
-
-        val engine = com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine(
-            userAgent = userAgent,
-            diskDir = java.io.File(context.cacheDir, "seek_thumbnails"),
-            clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
-        )
-        try {
-            engine.titleKey = titleKey
-            engine.playerDurationMs = durationMs
-            engine.setSources(listOf(source))
-            val credits = com.nuvio.tv.core.player.skiptimes.CreditsDetector.find(
-                durationMs = durationMs,
-                movie = isMovie,
-                grab = { atMs ->
-                    withTimeoutOrNull(4_000L) {
-                        kotlinx.coroutines.suspendCancellableCoroutine<com.nuvio.tv.core.player.skiptimes.CreditsDetector.FrameStats?> { cont ->
-                            engine.grab(atMs) { bmp ->
-                                val stats = bmp?.let { com.nuvio.tv.core.player.skiptimes.CreditsDetector.stats(it) }
-                                if (cont.isActive) cont.resumeWith(Result.success(stats))
+            val credits = withContext(Dispatchers.IO) {
+                val engine = com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine(
+                    userAgent = userAgent,
+                    diskDir = java.io.File(context.cacheDir, "seek_thumbnails"),
+                    clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
+                )
+                try {
+                    engine.titleKey = titleKey
+                    engine.playerDurationMs = durationMs
+                    engine.setSources(listOf(source))
+                    com.nuvio.tv.core.player.skiptimes.CreditsDetector.find(
+                        durationMs = durationMs,
+                        movie = isMovie,
+                        grab = { atMs ->
+                            withTimeoutOrNull(4_000L) {
+                                kotlinx.coroutines.suspendCancellableCoroutine<com.nuvio.tv.core.player.skiptimes.CreditsDetector.FrameStats?> { cont ->
+                                    engine.grab(atMs) { bmp ->
+                                        val stats = bmp?.let { com.nuvio.tv.core.player.skiptimes.CreditsDetector.stats(it) }
+                                        if (cont.isActive) cont.resumeWith(Result.success(stats))
+                                    }
+                                }
                             }
                         }
-                    }
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                } finally {
+                    runCatching { engine.close() }
                 }
-            )
+            }
             if (credits != null && currentStreamUrl.trim() == url) {
-                withContext(Dispatchers.Main) {
-                    if (currentStreamUrl.trim() == url) {
-                        pictureCreditsInterval = credits
-                        recomputeMergedSkipIntervals()
-                    }
-                }
+                pictureCreditsInterval = credits
+                recomputeMergedSkipIntervals()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            // Non-seekable streams gracefully keep API/chapter skip intervals.
-        } finally {
-            runCatching { engine.close() }
+        } catch (_: Throwable) {
+            // Never let background skip-interval fitting disrupt active playback.
         }
     }
 }
