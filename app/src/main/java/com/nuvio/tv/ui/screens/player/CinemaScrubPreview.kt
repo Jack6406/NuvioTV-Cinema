@@ -100,8 +100,9 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
     }
 
     // Keep duration & buffering state in sync so thumbnails never compete with rebuffering.
-    LaunchedEffect(echoEngine, player.duration, player.isBuffering) {
-        if (player.duration > 0L) echoEngine.playerDurationMs = player.duration
+    val playbackDurationMs = controller.currentPlaybackDurationMs()
+    LaunchedEffect(echoEngine, playbackDurationMs, player.isBuffering) {
+        if (playbackDurationMs > 0L) echoEngine.playerDurationMs = playbackDurationMs
         echoEngine.playerBuffering = player.isBuffering
     }
 
