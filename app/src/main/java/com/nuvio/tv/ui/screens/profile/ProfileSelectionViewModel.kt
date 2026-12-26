@@ -54,7 +54,8 @@ class ProfileSelectionViewModel @Inject constructor(
     memberAccessRepository: MemberAccessRepository,
     private val profileLockStateDataStore: ProfileLockStateDataStore,
     private val themeDataStore: com.nuvio.tv.data.local.ThemeDataStore,
-    watchProgressRepository: com.nuvio.tv.domain.repository.WatchProgressRepository
+    watchProgressRepository: com.nuvio.tv.domain.repository.WatchProgressRepository,
+    watchProgressPreferences: com.nuvio.tv.data.local.WatchProgressPreferences
 ) : ViewModel() {
     val continueWatchingBackdrop: StateFlow<String?> = watchProgressRepository.continueWatching
         .map { items ->
@@ -65,6 +66,36 @@ class ProfileSelectionViewModel @Inject constructor(
         }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val continueWatchingBackdropsByProfile: StateFlow<Map<Int, String>> = profileManager.profiles
+        .flatMapLatest { profileList ->
+            if (profileList.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                combine(
+                    profileList.map { profile ->
+                        watchProgressPreferences.observeAllProgress(profile.id).map { list ->
+                            val url = list
+                                .filter { it.isInProgress() }
+                                .sortedByDescending { it.lastWatched }
+                                .firstNotNullOfOrNull { wp ->
+                                    wp.backdrop?.trim()?.takeIf { it.isNotBlank() && !it.contains("/poster/") }
+                                        ?: wp.poster?.trim()?.takeIf { it.isNotBlank() }
+                                }
+                            profile.id to url
+                        }
+                    }
+                ) { pairs ->
+                    buildMap {
+                        pairs.forEach { (id, url) ->
+                            if (!url.isNullOrBlank()) put(id, url)
+                        }
+                    }
+                }
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val activeProfileId: StateFlow<Int> = profileManager.activeProfileId
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
 

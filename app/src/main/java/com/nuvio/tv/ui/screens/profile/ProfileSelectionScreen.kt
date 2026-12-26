@@ -226,6 +226,7 @@ fun ProfileSelectionScreen(
     val profileBackgroundCatalog by viewModel.profileBackgroundCatalog.collectAsState()
     val hasProfileBackgroundAccess by viewModel.hasProfileBackgroundAccess.collectAsState()
     val continueWatchingBackdrop by viewModel.continueWatchingBackdrop.collectAsState()
+    val continueWatchingBackdropsByProfile by viewModel.continueWatchingBackdropsByProfile.collectAsState()
     val isCreating by viewModel.isCreating.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
     val isCopyingSettings by viewModel.isCopyingSettings.collectAsState()
@@ -374,10 +375,12 @@ fun ProfileSelectionScreen(
             onProfileThemeFocused?.invoke(theme)
         }
 
+        val perProfileBackdrop = focusedProfileId?.let { continueWatchingBackdropsByProfile[it] }
+            ?: continueWatchingBackdrop
         ProfileSelectionBackground(
             focusedAvatarColor = overlayProfileColor ?: focusedAvatarColor,
             profileBackground = profileBackground,
-            continueWatchingBackdrop = continueWatchingBackdrop
+            continueWatchingBackdrop = perProfileBackdrop
         )
 
         val slideRtl = isRtlLayout()

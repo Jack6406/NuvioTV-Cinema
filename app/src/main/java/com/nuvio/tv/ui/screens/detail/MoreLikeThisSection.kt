@@ -184,7 +184,7 @@ fun MoreLikeThisSection(
                     if (cinema) {
                         com.nuvio.tv.ui.screens.home.cinema.CinemaCatalogCard(
                             item = remember(item, cinemaKind) {
-                                item.asPoster()
+                                item.copy(posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER)
                             },
                             kind = cinemaKind,
                             rank = 0,

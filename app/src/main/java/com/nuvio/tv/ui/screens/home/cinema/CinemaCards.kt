@@ -601,7 +601,8 @@ internal fun BoxScope.ContinueWatchingFace(
     label: String,
     focused: Boolean,
     logoUrl: String? = null,
-    ratingText: String? = null
+    ratingText: String? = null,
+    ratingLogoRes: Int? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (picture == null) {
@@ -680,13 +681,27 @@ internal fun BoxScope.ContinueWatchingFace(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = "IMDb",
-                color = Color(0xFFF5C518),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
+            if (ratingLogoRes != null) {
+                AsyncImage(
+                    model = remember(context, ratingLogoRes) {
+                        ImageRequest.Builder(context)
+                            .data(ratingLogoRes)
+                            .crossfade(false)
+                            .build()
+                    },
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(12.dp).widthIn(max = 26.dp)
+                )
+            } else {
+                Text(
+                    text = "IMDb",
+                    color = Color(0xFFF5C518),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+            }
             Text(
                 text = ratingText,
                 color = Color.White,

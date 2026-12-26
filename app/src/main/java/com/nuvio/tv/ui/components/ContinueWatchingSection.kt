@@ -1004,11 +1004,23 @@ fun ContinueWatchingCard(
                 is ContinueWatchingItem.InProgress -> item.progress.logo
                 is ContinueWatchingItem.NextUp -> item.info.logo
             }
-            val cwRatingValue: Double? = when (item) {
+            val cwIsMovie = when (item) {
+                is ContinueWatchingItem.InProgress -> item.progress.contentType.equals("movie", ignoreCase = true)
+                is ContinueWatchingItem.NextUp -> item.info.contentType.equals("movie", ignoreCase = true)
+            }
+            val cwLetterboxd = (item as? ContinueWatchingItem.InProgress)?.mdbListRatings?.letterboxd?.takeIf { it > 0.0 }
+            val cwImdb: Double? = when (item) {
                 is ContinueWatchingItem.InProgress -> item.mdbListRatings?.imdb ?: item.episodeImdbRating?.toDouble()
                 is ContinueWatchingItem.NextUp -> item.info.imdbRating?.toDouble()
+            }?.takeIf { it > 0.0 }
+            val (cwRatingValue, cwRatingLogoRes) = if (cwIsMovie && cwLetterboxd != null) {
+                cwLetterboxd to com.nuvio.tv.R.raw.mdblist_letterboxd
+            } else if (cwImdb != null) {
+                cwImdb to com.nuvio.tv.R.raw.imdb_logo_2016
+            } else {
+                null to null
             }
-            val cwRatingText = cwRatingValue?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.1f", it) }
+            val cwRatingText = cwRatingValue?.let { String.format(java.util.Locale.US, "%.1f", it) }
             ContinueWatchingFace(
                 picture = imageRequest.takeUnless { effectiveImageModel.isNullOrBlank() },
                 onPictureError = {
@@ -1024,7 +1036,8 @@ fun ContinueWatchingCard(
                 label = listOfNotNull(episodeStr, state).joinToString(" · "),
                 focused = isFocused,
                 logoUrl = cwLogoUrl,
-                ratingText = cwRatingText
+                ratingText = cwRatingText,
+                ratingLogoRes = cwRatingLogoRes
             )
             if (item.shufflePlayback) EpisodeShuffleBadge(Modifier.align(Alignment.TopStart))
         }

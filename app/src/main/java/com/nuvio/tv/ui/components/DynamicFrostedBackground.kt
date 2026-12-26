@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +23,6 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
-import com.nuvio.tv.core.player.JioStbPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,35 +46,48 @@ private fun extractFrostedAccentPair(bitmap: Bitmap): FrostedAccentPair? {
     val pixels = IntArray(w * h)
     bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
-    var bestPrimaryWeight = 0f
-    var bestPrimaryColor = DefaultAmbientAccent
-    var bestSecondaryWeight = 0f
-    var bestSecondaryColor = DefaultAmbientSecondary
+    // Ignore outer 12% border where rating pills, logos, or letterbox bars sit
+    val xStart = (w * 0.12f).toInt().coerceIn(0, w - 1)
+    val xEnd = (w * 0.88f).toInt().coerceIn(xStart + 1, w)
+    val yStart = (h * 0.12f).toInt().coerceIn(0, h - 1)
+    val yEnd = (h * 0.88f).toInt().coerceIn(yStart + 1, h)
 
     val bucketWeights = HashMap<Int, Float>()
     val bucketR = HashMap<Int, Float>()
     val bucketG = HashMap<Int, Float>()
     val bucketB = HashMap<Int, Float>()
 
-    for (p in pixels) {
-        if ((p ushr 24) < 128) continue
-        val r = (p shr 16) and 0xFF
-        val g = (p shr 8) and 0xFF
-        val b = p and 0xFF
-        val hi = max(r, max(g, b))
-        val lo = min(r, min(g, b))
-        if (hi < 28) continue
-        val sat = if (hi == 0) 0f else (hi - lo) / hi.toFloat()
-        val lum = hi / 255f
-        val weight = 0.6f + 2.2f * sat * lum
-        val key = ((r shr 5) shl 6) or ((g shr 5) shl 3) or (b shr 5)
-        bucketWeights[key] = (bucketWeights[key] ?: 0f) + weight
-        bucketR[key] = (bucketR[key] ?: 0f) + r * weight
-        bucketG[key] = (bucketG[key] ?: 0f) + g * weight
-        bucketB[key] = (bucketB[key] ?: 0f) + b * weight
+    for (y in yStart until yEnd) {
+        val rowOffset = y * w
+        for (x in xStart until xEnd) {
+            val p = pixels[rowOffset + x]
+            if ((p ushr 24) < 128) continue
+            val r = (p shr 16) and 0xFF
+            val g = (p shr 8) and 0xFF
+            val b = p and 0xFF
+            val hi = max(r, max(g, b))
+            val lo = min(r, min(g, b))
+            // Skip near-black shadows and blown-out pure white text/highlights
+            if (hi < 32 || (lo > 235 && hi - lo < 18)) continue
+            val sat = if (hi == 0) 0f else (hi - lo) / hi.toFloat()
+            val lum = hi / 255f
+            // Balanced area + moderate saturation weight so the dominant poster mood wins
+            // instead of small bright badges or accents.
+            val weight = 1.0f + 0.85f * sat * (0.4f + 0.6f * lum)
+            val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
+            bucketWeights[key] = (bucketWeights[key] ?: 0f) + weight
+            bucketR[key] = (bucketR[key] ?: 0f) + r * weight
+            bucketG[key] = (bucketG[key] ?: 0f) + g * weight
+            bucketB[key] = (bucketB[key] ?: 0f) + b * weight
+        }
     }
 
     val sorted = bucketWeights.entries.sortedByDescending { it.value }
+    var bestPrimaryWeight = 0f
+    var bestPrimaryColor = DefaultAmbientAccent
+    var bestSecondaryWeight = 0f
+    var bestSecondaryColor = DefaultAmbientSecondary
+
     for ((key, weight) in sorted) {
         val r = ((bucketR[key] ?: 0f) / weight).toInt().coerceIn(0, 255)
         val g = ((bucketG[key] ?: 0f) / weight).toInt().coerceIn(0, 255)
@@ -86,10 +97,10 @@ private fun extractFrostedAccentPair(bitmap: Bitmap): FrostedAccentPair? {
             bestPrimaryWeight = weight
             bestPrimaryColor = candidate
         } else {
-            val dr = (candidate.red - bestPrimaryColor.red)
-            val dg = (candidate.green - bestPrimaryColor.green)
-            val db = (candidate.blue - bestPrimaryColor.blue)
-            if (dr * dr + dg * dg + db * db > 0.05f) {
+            val dr = candidate.red - bestPrimaryColor.red
+            val dg = candidate.green - bestPrimaryColor.green
+            val db = candidate.blue - bestPrimaryColor.blue
+            if (dr * dr + dg * dg + db * db > 0.04f) {
                 bestSecondaryWeight = weight
                 bestSecondaryColor = candidate
                 break
@@ -122,8 +133,8 @@ internal fun rememberDynamicFrostedColors(artworkUrl: String?): Pair<Color, Colo
                 val request = ImageRequest.Builder(context)
                     .data(url)
                     .allowHardware(false)
-                    .size(24, 24)
-                    .memoryCacheKey("dynamic_frosted_24:$url")
+                    .size(48, 48)
+                    .memoryCacheKey("dynamic_frosted_48:$url")
                     .build()
                 val bmp = ((context.imageLoader.execute(request) as? SuccessResult)?.image as? BitmapImage)?.bitmap
                 bmp?.let(::extractFrostedAccentPair)?.also { synchronized(accentCache) { accentCache[url] = it } }
@@ -136,14 +147,14 @@ internal fun rememberDynamicFrostedColors(artworkUrl: String?): Pair<Color, Colo
             pair = extracted
         }
     }
-    val primary by animateColorAsState(targetValue = pair.primary, animationSpec = tween(550), label = "frostedPrimary")
-    val secondary by animateColorAsState(targetValue = pair.secondary, animationSpec = tween(550), label = "frostedSecondary")
+    val primary by animateColorAsState(targetValue = pair.primary, animationSpec = tween(520), label = "frostedPrimary")
+    val secondary by animateColorAsState(targetValue = pair.secondary, animationSpec = tween(520), label = "frostedSecondary")
     return primary to secondary
 }
 
 /**
  * Dynamic frosted color ambient background matching Nuvio Echo's aesthetic, replacing flat grey
- * surfaces on Home, Library, and Discover while staying lightweight for 2 GB RAM TV boxes.
+ * surfaces on Home, Library, and Discover at full vibrancy regardless of Color-Calm UI setting.
  */
 @Composable
 fun DynamicFrostedBackdrop(
@@ -151,8 +162,6 @@ fun DynamicFrostedBackdrop(
     modifier: Modifier = Modifier
 ) {
     val (primary, secondary) = rememberDynamicFrostedColors(artworkUrl)
-    val calmMode by JioStbPreferences.projectorColorCalmEnabled.collectAsState()
-    val alphaScale = if (calmMode) 0.68f else 1.0f
 
     Box(modifier = modifier.fillMaxSize().background(BaseObsidian)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -161,31 +170,30 @@ fun DynamicFrostedBackdrop(
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primary.copy(alpha = 0.34f * alphaScale),
-                        primary.copy(alpha = 0.14f * alphaScale),
+                        primary.copy(alpha = 0.42f),
+                        primary.copy(alpha = 0.18f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.22f, h * 0.18f),
-                    radius = max(w, h) * 0.85f
+                    center = Offset(w * 0.24f, h * 0.20f),
+                    radius = max(w, h) * 0.88f
                 )
             )
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        secondary.copy(alpha = 0.28f * alphaScale),
-                        secondary.copy(alpha = 0.10f * alphaScale),
+                        secondary.copy(alpha = 0.34f),
+                        secondary.copy(alpha = 0.14f),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.82f, h * 0.78f),
-                    radius = max(w, h) * 0.80f
+                    radius = max(w, h) * 0.84f
                 )
             )
-            // Subtle frosted depth veil so cards & text remain crisp on projectors
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to Color(0x240A0C10),
-                    0.5f to Color(0x380A0C10),
-                    1f to Color(0x66080A0E)
+                    0f to Color(0x1E0A0C10),
+                    0.5f to Color(0x320A0C10),
+                    1f to Color(0x5E080A0E)
                 )
             )
         }

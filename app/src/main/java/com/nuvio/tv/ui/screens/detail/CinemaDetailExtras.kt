@@ -1,8 +1,8 @@
 package com.nuvio.tv.ui.screens.detail
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,13 +106,19 @@ private fun buildNormalizedRatingSources(
             displayScore = String.format(Locale.US, "%.1f", imdbVal),
             normalized100 = norm,
             group = RatingGroup.AUDIENCE,
-            accentColor = Color(0xFFF5C518)
+            accentColor = Color(0xFFF5C518),
+            drawableLogoRes = R.raw.imdb_logo_2016
         )
     }
 
     val rtVal = mdbListRatings?.tomatoes?.takeIf { it > 0.0 }
     if (rtVal != null) {
         val norm = rtVal.roundToInt().coerceIn(0, 100)
+        val rtRes = when (mdbListRatings.tomatoesStatus) {
+            RottenTomatoesStatus.CERTIFIED_FRESH -> R.raw.mdblist_tomatoes_certified
+            RottenTomatoesStatus.ROTTEN -> R.raw.mdblist_tomatoes_rotten
+            else -> R.raw.mdblist_tomatoes
+        }
         list += NormalizedRatingSource(
             id = "rt",
             label = "Rotten Tomatoes",
@@ -118,7 +126,8 @@ private fun buildNormalizedRatingSources(
             displayScore = "$norm%",
             normalized100 = norm,
             group = RatingGroup.CRITICS,
-            accentColor = if (norm >= 60) Color(0xFFFA320A) else Color(0xFF5DBE4B)
+            accentColor = if (norm >= 60) Color(0xFFFA320A) else Color(0xFF5DBE4B),
+            drawableLogoRes = rtRes
         )
     }
 
@@ -167,7 +176,8 @@ private fun buildNormalizedRatingSources(
             displayScore = "$norm%",
             normalized100 = norm,
             group = RatingGroup.AUDIENCE,
-            accentColor = Color(0xFFED1C24)
+            accentColor = Color(0xFFED1C24),
+            drawableLogoRes = R.raw.mdblist_trakt
         )
     }
 
@@ -182,7 +192,7 @@ private fun buildNormalizedRatingSources(
             normalized100 = norm,
             group = RatingGroup.AUDIENCE,
             accentColor = Color(0xFF01B4E4),
-            drawableLogoRes = R.drawable.rating_tmdb
+            drawableLogoRes = R.raw.mdblist_tmdb
         )
     }
 
@@ -198,7 +208,8 @@ private fun buildNormalizedRatingSources(
                 displayScore = if (lbVal <= 5.0) String.format(Locale.US, "%.1f", lbVal) else "$norm%",
                 normalized100 = norm,
                 group = RatingGroup.AUDIENCE,
-                accentColor = Color(0xFF00E054)
+                accentColor = Color(0xFF00E054),
+                drawableLogoRes = R.raw.mdblist_letterboxd
             )
         }
     }
@@ -213,7 +224,8 @@ private fun buildNormalizedRatingSources(
             displayScore = String.format(Locale.US, "%.1f", if (malVal <= 10.0) malVal else malVal / 10.0),
             normalized100 = norm,
             group = RatingGroup.AUDIENCE,
-            accentColor = Color(0xFF2E51A2)
+            accentColor = Color(0xFF2E51A2),
+            drawableLogoRes = R.raw.mdblist_mal
         )
     }
 
@@ -227,7 +239,8 @@ private fun buildNormalizedRatingSources(
             displayScore = "$avg",
             normalized100 = avg,
             group = RatingGroup.AUDIENCE,
-            accentColor = Color(0xFF4F9CF9)
+            accentColor = Color(0xFF4F9CF9),
+            drawableLogoRes = R.raw.mdblist_logo
         )
     }
 
@@ -269,13 +282,16 @@ internal fun CinemaRatingsScorecardSection(
         }
     }
 
+    var ratingsFocused by remember { mutableStateOf(false) }
     val glassFill = Color(0xB811141C)
-    val glassBorder = Color.White.copy(alpha = 0.12f)
+    val glassBorder = if (ratingsFocused) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CinemaTokens.SideMargin, vertical = 14.dp),
+            .padding(horizontal = CinemaTokens.SideMargin, vertical = 14.dp)
+            .onFocusChanged { ratingsFocused = it.isFocused }
+            .focusable(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -469,12 +485,18 @@ private fun RatingProviderTile(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val tileCtx = LocalContext.current
                 if (source.drawableLogoRes != null) {
-                    Image(
-                        painter = painterResource(id = source.drawableLogoRes),
+                    AsyncImage(
+                        model = remember(tileCtx, source.drawableLogoRes) {
+                            ImageRequest.Builder(tileCtx)
+                                .data(source.drawableLogoRes)
+                                .crossfade(false)
+                                .build()
+                        },
                         contentDescription = source.label,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (source.id == "imdb") 24.dp else 18.dp)
                     )
                 } else {
                     Box(
@@ -594,14 +616,17 @@ internal fun CinemaBingeTimeSection(
         )
     } ?: return
 
+    var bingeFocused by remember { mutableStateOf(false) }
     val glassFill = Color(0xB811141C)
-    val glassBorder = Color.White.copy(alpha = 0.12f)
+    val glassBorder = if (bingeFocused) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
     val dividerColor = Color.White.copy(alpha = 0.16f)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CinemaTokens.SideMargin, vertical = 10.dp),
+            .padding(horizontal = CinemaTokens.SideMargin, vertical = 10.dp)
+            .onFocusChanged { bingeFocused = it.isFocused }
+            .focusable(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
@@ -856,6 +881,7 @@ internal fun CinemaBackdropPickerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val firstCardFocus = remember { FocusRequester() }
     var loading by remember(meta.id) { mutableStateOf(true) }
     var backdrops by remember(meta.id) {
         mutableStateOf(listOfNotNull(meta.backdropUrl?.takeIf { it.isNotBlank() }))
@@ -867,6 +893,13 @@ internal fun CinemaBackdropPickerDialog(
         val merged = (listOfNotNull(meta.backdropUrl?.takeIf { it.isNotBlank() }) + fetched).distinct()
         backdrops = merged
         loading = false
+    }
+
+    LaunchedEffect(backdrops.isNotEmpty(), loading) {
+        if (backdrops.isNotEmpty()) {
+            kotlinx.coroutines.delay(80)
+            runCatching { firstCardFocus.requestFocus() }
+        }
     }
 
     NuvioDialog(
@@ -891,14 +924,16 @@ internal fun CinemaBackdropPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) {
-                    itemsIndexed(backdrops, key = { idx, url -> "${idx}_$url" }) { _, url ->
+                    itemsIndexed(backdrops, key = { idx, url -> "${idx}_$url" }) { idx, url ->
                         val isSelected = url == currentBackdropUrl
                         Card(
                             onClick = {
                                 onSelectBackdrop(url)
                                 onDismiss()
                             },
-                            modifier = Modifier.size(width = 216.dp, height = 122.dp),
+                            modifier = Modifier
+                                .size(width = 216.dp, height = 122.dp)
+                                .then(if (idx == 0) Modifier.focusRequester(firstCardFocus) else Modifier),
                             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
                             border = CardDefaults.border(
                                 border = if (isSelected) {

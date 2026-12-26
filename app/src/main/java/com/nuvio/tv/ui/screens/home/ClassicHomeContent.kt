@@ -448,9 +448,9 @@ fun ClassicHomeContent(
             }
         }
     }
-    val handleMetaFocus: (MetaPreview) -> Unit = remember(leanHome, uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, uiState.focusedPosterBackdropTrailerEnabled, globalLandscape) {
+    val handleMetaFocus: (MetaPreview) -> Unit = remember(cinema, leanHome, uiState.classicFocusGradientEnabled, uiState.focusedPosterBackdropExpandEnabled, uiState.focusedPosterBackdropTrailerEnabled, globalLandscape) {
         { item ->
-            if (uiState.classicFocusGradientEnabled) {
+            if (uiState.classicFocusGradientEnabled || cinema) {
                 focusedArtwork = item.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled, useLandscape = globalLandscape)
             }
             if (uiState.focusedPosterBackdropTrailerEnabled) {
@@ -460,22 +460,22 @@ fun ClassicHomeContent(
         }
     }
 
-    val handleHeroFocus: (MetaPreview) -> Unit = remember(uiState.classicFocusGradientEnabled) {
+    val handleHeroFocus: (MetaPreview) -> Unit = remember(cinema, uiState.classicFocusGradientEnabled) {
         { item ->
             settledItem.value = null
             currentFocusSnapshot.rowIndex = -2
             currentFocusSnapshot.itemIndex = 0
             currentFocusSnapshot.rowKey = "hero_carousel"
             activeRowKeyState.value = null
-            if (uiState.classicFocusGradientEnabled) {
+            if (uiState.classicFocusGradientEnabled || cinema) {
                 focusedArtwork = null
             }
             latestOnItemFocus(item)
         }
     }
 
-    LaunchedEffect(uiState.classicFocusGradientEnabled) {
-        if (!uiState.classicFocusGradientEnabled) {
+    LaunchedEffect(cinema, uiState.classicFocusGradientEnabled) {
+        if (!uiState.classicFocusGradientEnabled && !cinema) {
             focusedArtwork = null
         }
     }
@@ -729,7 +729,7 @@ fun ClassicHomeContent(
                             activeRowItemIndexState.intValue = itemIndex
                             onFocusedRowKeyChanged(null)
                             rowFocusedItemIndex[collectionKey] = itemIndex
-                            if (uiState.classicFocusGradientEnabled) {
+                            if (uiState.classicFocusGradientEnabled || cinema) {
                                 focusedArtwork = homeRow.collection.folders.getOrNull(itemIndex)
                                     ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                             }
@@ -1060,7 +1060,7 @@ fun ClassicHomeContent(
                         activeRowKeyState.value = "continue_watching"
                         cwFocusedIndex.intValue = itemIndex
                         onFocusedRowKeyChanged(null)
-                        if (uiState.classicFocusGradientEnabled) {
+                        if (uiState.classicFocusGradientEnabled || cinema) {
                             focusedArtwork = uiState.continueWatchingItems.getOrNull(itemIndex)
                                 ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                         }
@@ -1150,7 +1150,7 @@ fun ClassicHomeContent(
                         activeRowKeyState.value = "upcoming_section"
                         cwFocusedIndex.intValue = itemIndex
                         onFocusedRowKeyChanged(null)
-                        if (uiState.classicFocusGradientEnabled) {
+                        if (uiState.classicFocusGradientEnabled || cinema) {
                             focusedArtwork = uiState.upcomingItems.getOrNull(itemIndex)
                                 ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                         }
