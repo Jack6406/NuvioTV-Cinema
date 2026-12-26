@@ -337,20 +337,7 @@ private fun PosterCard(
                 }
                 CinemaRowKind.DATED ->
                     if (!placeholder) CardCaptionBar(remember(item, context) { releaseLine(context, item) }, focused)
-                else -> if (focused && !placeholder) {
-                    Text(
-                        text = remember(item, context) { kindAndGenre(context, item, 1) },
-                        style = GrownCaption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = growth.value }
-                            .background(GrownShade)
-                            .padding(start = 5.dp, end = 5.dp, top = 40.dp, bottom = 6.5.dp)
-                    )
-                }
+                else -> Unit
             }
             if (isWatched) {
                 WatchedMarker(Modifier.align(Alignment.TopEnd).padding(7.dp), size = 17.dp, iconSize = 15.dp)

@@ -299,7 +299,7 @@ object NuvioExoPlayerPerformanceHelper {
                 .setBufferDurationsMs(
                     minBufferMs,
                     maxBufferMs,
-                    bufferForPlaybackMs,
+                    com.nuvio.tv.core.player.FastPlaybackStart.startBufferMs(bufferForPlaybackMs),
                     bufferForPlaybackAfterRebufferMs
                 )
                 // The byte target has to gate everything the allocator holds, or the back buffer

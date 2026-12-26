@@ -397,6 +397,16 @@ class MetaDetailsViewModel @Inject constructor(
                 state.copy(nextToWatch = nextToWatch)
             }
         }
+        val currentMeta = _uiState.value.meta
+        val nextVideoId = nextToWatch.nextVideoId
+        if (!isServerItem && currentMeta != null && !nextVideoId.isNullOrBlank()) {
+            streamPrefetcher.prefetchOnOpen(
+                type = currentMeta.apiType,
+                videoId = nextVideoId,
+                season = nextToWatch.nextSeason,
+                episode = nextToWatch.nextEpisode
+            )
+        }
     }
 
     private fun observeTrailerAutoplaySettings() {
@@ -1121,6 +1131,12 @@ class MetaDetailsViewModel @Inject constructor(
         }
 
         syncEffectiveContentId(enriched)
+        if (!isServerItem && enriched.apiType.equals("movie", ignoreCase = true)) {
+            val canonicalId = enriched.imdbId?.takeIf { it.isNotBlank() } ?: enriched.id
+            if (canonicalId.isNotBlank()) {
+                streamPrefetcher.prefetchOnOpen(type = enriched.apiType, videoId = canonicalId)
+            }
+        }
         val cachedNextToWatch = metaDetailsSessionState.getNextToWatch(
             profileId = profileManager.activeProfileId.value,
             progressSource = traktSettingsDataStore.watchProgressSource.value.name,

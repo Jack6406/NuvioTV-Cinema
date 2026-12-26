@@ -48,7 +48,9 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.tv.domain.model.StreamBadge
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.components.MonochromeStreamBadgesRow
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -64,6 +66,8 @@ fun LoadingOverlay(
     progress: Float? = null,
     /** The source being selected or tried, shown under the message. */
     source: String? = null,
+    /** Matched custom StreamBadge items for the selected stream. */
+    badges: List<StreamBadge> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var logoLoadFailed by remember(logoUrl) { mutableStateOf(false) }
@@ -224,9 +228,9 @@ fun LoadingOverlay(
                         Spacer(modifier = Modifier.size(180.dp))
                     }
 
-                    if (!source.isNullOrBlank()) {
+                    if (badges.isNotEmpty() || !source.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(18.dp))
-                        LoadingLinkBadgesRow(source = source)
+                        LoadingLinkBadgesRow(source = source.orEmpty(), badges = badges)
                     }
                     if (!message.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -315,37 +319,16 @@ private fun LaunchSpinner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LoadingLinkBadgesRow(source: String) {
-    val badges = remember(source) { parseLoadingSourceBadges(source) }
-    if (badges.isEmpty()) return
-    androidx.compose.foundation.layout.Row(
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        badges.forEach { (label, tint) ->
-            val shape = RoundedCornerShape(8.dp)
-            Box(
-                modifier = Modifier
-                    .background(
-                        color = tint.copy(alpha = 0.22f),
-                        shape = shape
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        color = tint.copy(alpha = 0.55f),
-                        shape = shape
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.95f),
-                    maxLines = 1
-                )
-            }
-        }
+private fun LoadingLinkBadgesRow(source: String, badges: List<StreamBadge> = emptyList()) {
+    val fallbackLabels = remember(source, badges) {
+        if (badges.isNotEmpty()) emptyList() else parseLoadingSourceBadges(source).map { it.first }
     }
+    if (badges.isEmpty() && fallbackLabels.isEmpty()) return
+    MonochromeStreamBadgesRow(
+        badges = badges,
+        fallbackLabels = fallbackLabels,
+        centered = true
+    )
 }
 
 private fun parseLoadingSourceBadges(raw: String): List<Pair<String, Color>> {

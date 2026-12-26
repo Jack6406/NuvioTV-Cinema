@@ -32,6 +32,15 @@ class StreamBadgePresentation @Inject constructor(
             getBadgeFilters(dataStore.settings.first().rules).isNotEmpty()
         }
 
+    suspend fun matchStream(stream: Stream): List<StreamBadge> =
+        withContext(Dispatchers.Default) {
+            val filters = getBadgeFilters(dataStore.settings.first().rules)
+            if (filters.isEmpty()) return@withContext stream.badges
+            val pool = badgeInstancePool.get()
+            val matched = StreamBadgeMatcher.matchedBadgesPooled(stream, filters, pool)
+            if (matched.isEmpty()) stream.badges else mergeBadges(stream.badges, matched, pool)
+        }
+
     fun apply(groups: List<AddonStreams>, rules: StreamBadgeRules): List<AddonStreams> {
         val filters = getBadgeFilters(rules)
         if (filters.isEmpty()) return groups

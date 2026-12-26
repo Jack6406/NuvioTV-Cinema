@@ -423,31 +423,37 @@ fun HeroContentSection(
                         }
 
                         // Auto-fade winning prefetched stream badges (below ratings, above description)
-                        val prefetchedBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningBadgesByVideoId.collectAsState()
-                        val winningStreamBadges = remember(prefetchedBadgesMap, meta.id, meta.imdbId, nextToWatch?.nextVideoId, nextEpisode?.id) {
+                        val prefetchedCustomBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningStreamBadgesByVideoId.collectAsState()
+                        val prefetchedFallbackBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningBadgesByVideoId.collectAsState()
+                        val badgeLookupKeys = remember(meta.id, meta.imdbId, nextToWatch?.nextVideoId, nextEpisode?.id) {
                             listOfNotNull(
                                 nextToWatch?.nextVideoId,
                                 nextEpisode?.id,
                                 meta.id,
                                 meta.imdbId
-                            ).firstNotNullOfOrNull { key ->
-                                prefetchedBadgesMap[key]?.takeIf { it.isNotEmpty() }
+                            )
+                        }
+                        val winningCustomBadges = remember(prefetchedCustomBadgesMap, badgeLookupKeys) {
+                            badgeLookupKeys.firstNotNullOfOrNull { key ->
+                                prefetchedCustomBadgesMap[key]?.takeIf { it.isNotEmpty() }
+                            }.orEmpty()
+                        }
+                        val winningFallbackBadges = remember(prefetchedFallbackBadgesMap, badgeLookupKeys) {
+                            badgeLookupKeys.firstNotNullOfOrNull { key ->
+                                prefetchedFallbackBadgesMap[key]?.takeIf { it.isNotEmpty() }
                             }.orEmpty()
                         }
                         AnimatedVisibility(
-                            visible = winningStreamBadges.isNotEmpty(),
+                            visible = winningCustomBadges.isNotEmpty() || winningFallbackBadges.isNotEmpty(),
                             enter = fadeIn(tween(380)),
                             exit = fadeOut(tween(200))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(bottom = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                winningStreamBadges.forEach { badge ->
-                                    CinemaFactBadge(text = badge)
-                                }
-                            }
+                            com.nuvio.tv.ui.components.MonochromeStreamBadgesRow(
+                                badges = winningCustomBadges,
+                                fallbackLabels = winningFallbackBadges,
+                                centered = false,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
                         }
 
                         // The whole text is behind the page button, so this is only ever read.

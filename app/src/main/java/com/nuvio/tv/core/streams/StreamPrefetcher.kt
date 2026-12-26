@@ -16,6 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.StreamBadge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +33,7 @@ import javax.inject.Singleton
 
 private const val TAG = "StreamPrefetcher"
 private const val FOCUS_DWELL_MS = 450L
-private const val PREWARM_WAIT_TIMEOUT_MS = 6_000L
+private const val PREWARM_WAIT_TIMEOUT_MS = 12_000L
 
 /**
  * Starts cached stream searches before the user clicks Play AND speculatively pre-warms
@@ -43,18 +44,39 @@ class StreamPrefetcher @Inject constructor(
     private val streamRepository: StreamRepository,
     private val addonRepository: AddonRepository,
     private val playbackConnectionPrewarmer: PlaybackConnectionPrewarmer,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val streamBadgePresentation: StreamBadgePresentation
 ) {
     companion object {
         private val _winningBadgesByVideoId = MutableStateFlow<Map<String, List<String>>>(emptyMap())
         val winningBadgesByVideoId: StateFlow<Map<String, List<String>>> = _winningBadgesByVideoId.asStateFlow()
 
-        internal fun publishWinningBadges(videoId: String, stream: Stream) {
+        private val _winningStreamBadgesByVideoId = MutableStateFlow<Map<String, List<StreamBadge>>>(emptyMap())
+        val winningStreamBadgesByVideoId: StateFlow<Map<String, List<StreamBadge>>> = _winningStreamBadgesByVideoId.asStateFlow()
+
+        internal fun publishWinningBadges(
+            videoId: String,
+            stream: Stream,
+            customBadges: List<StreamBadge> = emptyList()
+        ) {
+            val baseId = videoId.substringBefore(":")
+            if (customBadges.isNotEmpty()) {
+                val updatedCustom = _winningStreamBadgesByVideoId.value.toMutableMap()
+                updatedCustom[videoId] = customBadges
+                if (baseId.isNotBlank() && baseId != videoId) {
+                    updatedCustom[baseId] = customBadges
+                }
+                if (updatedCustom.size > 40) {
+                    val oldestKey = updatedCustom.keys.firstOrNull()
+                    if (oldestKey != null) updatedCustom.remove(oldestKey)
+                }
+                _winningStreamBadgesByVideoId.value = updatedCustom
+            }
+
             val badges = extractWinningStreamBadges(stream)
             if (badges.isEmpty()) return
             val updated = _winningBadgesByVideoId.value.toMutableMap()
             updated[videoId] = badges
-            val baseId = videoId.substringBefore(":")
             if (baseId.isNotBlank() && baseId != videoId) {
                 updated[baseId] = badges
             }
@@ -226,13 +248,18 @@ class StreamPrefetcher @Inject constructor(
                     .collect { result ->
                         if (result is NetworkResult.Success && prewarmedUrl == null) {
                             val flat = result.data.flatMap { it.streams }
-                            val best = TrashGuidesRanker.findEarlyFireMatch(flat)
+                            val playable = flat.filter { !it.isExternal() && !it.getStreamUrl().isNullOrBlank() }
+                            val best = TrashGuidesRanker.findEarlyFireMatch(playable)
                                 ?: TrashGuidesRanker.selectBest(
-                                    flat.filter { !it.isExternal() && it.getStreamUrl() != null && TrashGuidesRanker.isCachedOrDirect(it) }
+                                    playable.filter { TrashGuidesRanker.isCachedOrDirect(it) }
                                 )
+                                ?: TrashGuidesRanker.selectBest(playable)
+                                ?: playable.firstOrNull()
                             val bestUrl = best?.getStreamUrl()
                             if (best != null && bestUrl != null) {
-                                publishWinningBadges(videoId, best)
+                                val customBadges = runCatching { streamBadgePresentation.matchStream(best) }
+                                    .getOrElse { best.badges }
+                                publishWinningBadges(videoId, best, customBadges)
                                 prewarmedUrl = bestUrl
                                 playbackConnectionPrewarmer.prewarm(
                                     url = bestUrl,

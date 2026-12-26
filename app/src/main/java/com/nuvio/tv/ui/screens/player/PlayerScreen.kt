@@ -1400,6 +1400,43 @@ fun PlayerScreen(
             )
         }
 
+        val loadingStreamFilename = viewModel.playerStreamFilename()
+        val loadingFullSource = remember(
+            uiState.currentStreamName,
+            uiState.currentStreamDescription,
+            loadingStreamFilename
+        ) {
+            listOfNotNull(
+                uiState.currentStreamName?.trim()?.takeIf { it.isNotBlank() },
+                uiState.currentStreamDescription?.trim()?.takeIf { it.isNotBlank() },
+                loadingStreamFilename?.trim()?.takeIf { it.isNotBlank() }
+            ).joinToString(" ")
+        }
+        val loadingCustomBadges = remember(
+            uiState.playerBadgeFilters,
+            uiState.currentStreamName,
+            uiState.currentStreamDescription,
+            loadingStreamFilename
+        ) {
+            if (uiState.playerBadgeFilters.isEmpty()) {
+                emptyList()
+            } else {
+                val candidates = listOfNotNull(
+                    loadingStreamFilename?.trim()?.takeIf { it.isNotBlank() },
+                    uiState.currentStreamName?.trim()?.takeIf { it.isNotBlank() },
+                    uiState.currentStreamDescription?.trim()?.takeIf { it.isNotBlank() }
+                )
+                if (candidates.isEmpty()) {
+                    emptyList()
+                } else {
+                    com.nuvio.tv.core.streams.StreamBadgeMatcher.matchedPlayerBadges(
+                        playbackCandidate = null,
+                        metaCandidates = candidates,
+                        filters = uiState.playerBadgeFilters
+                    )
+                }
+            }
+        }
         LoadingOverlay(
             visible = (uiState.showLoadingOverlay || uiState.showEpisodeAutoPlayLoadingOverlay) &&
                 uiState.error == null && !postPlayRecommendationState.isVisible,
@@ -1412,7 +1449,8 @@ fun PlayerScreen(
                 uiState.loadingMessage.takeIf { uiState.showPlayerLoadingStatus || uiState.isTorrentStream }
             },
             progress = uiState.loadingProgress.takeUnless { uiState.isEpisodeAutoPlaySearching },
-            source = uiState.currentStreamName?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() },
+            source = loadingFullSource.takeIf { it.isNotBlank() },
+            badges = loadingCustomBadges,
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(2f)

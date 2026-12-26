@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -180,10 +182,16 @@ private fun StreamFileSizeBadge(bytes: Long) {
 
 /** A source's own badge: its name on its colour, shaped as the file size badge. */
 @Composable
-private fun StreamLabelBadgeChip(badge: StreamBadge) {
-    val background = remember(badge.tagColor) { badge.tagColor.toBadgeColorOrNull() ?: Color(0xFF0A0C0C) }
-    val text = remember(badge.textColor) { badge.textColor.toBadgeColorOrNull() ?: Color.White }
-    val border = remember(badge.borderColor) { badge.borderColor.toBadgeColorOrNull() ?: background }
+private fun StreamLabelBadgeChip(badge: StreamBadge, monochrome: Boolean = false) {
+    val background = remember(badge.tagColor, monochrome) {
+        if (monochrome) Color(0x28FFFFFF) else (badge.tagColor.toBadgeColorOrNull() ?: Color(0xFF0A0C0C))
+    }
+    val text = remember(badge.textColor, monochrome) {
+        if (monochrome) Color.White.copy(alpha = 0.94f) else (badge.textColor.toBadgeColorOrNull() ?: Color.White)
+    }
+    val border = remember(badge.borderColor, monochrome) {
+        if (monochrome) Color(0x52FFFFFF) else (badge.borderColor.toBadgeColorOrNull() ?: background)
+    }
     val label = com.nuvio.tv.core.usenet.BuiltInUsenetService.badgeText(badge.name)?.let { (id, episode) ->
         if (episode != null) stringResource(id, episode) else stringResource(id)
     } ?: badge.name
@@ -205,15 +213,30 @@ private fun StreamLabelBadgeChip(badge: StreamBadge) {
 }
 
 @Composable
-internal fun StreamImportedBadgeChip(badge: StreamBadge, crossfade: Boolean = false) {
+internal fun StreamImportedBadgeChip(
+    badge: StreamBadge,
+    crossfade: Boolean = false,
+    monochrome: Boolean = false
+) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val backgroundColor = remember(badge.tagColor, badge.tagStyle) {
-        badge.tagColor.toBadgeColorOrNull()
-            ?.takeIf { badge.tagStyle.equals("filled", ignoreCase = true) }
+    val backgroundColor = remember(badge.tagColor, badge.tagStyle, monochrome) {
+        if (monochrome) {
+            Color(0x24FFFFFF)
+        } else {
+            badge.tagColor.toBadgeColorOrNull()
+                ?.takeIf { badge.tagStyle.equals("filled", ignoreCase = true) }
+        }
     }
-    val outlineColor = remember(badge.borderColor) {
-        badge.borderColor.toBadgeColorOrNull()
+    val outlineColor = remember(badge.borderColor, monochrome) {
+        if (monochrome) Color(0x4DFFFFFF) else badge.borderColor.toBadgeColorOrNull()
+    }
+    val monochromeFilter = remember(monochrome) {
+        if (monochrome) {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        } else {
+            null
+        }
     }
     // Pre-upscale: decode at 2× target pixels so the hardware compositor
     // has enough pixel data for smooth edges inside Card RenderNodes.
@@ -244,18 +267,20 @@ internal fun StreamImportedBadgeChip(badge: StreamBadge, crossfade: Boolean = fa
     }
     val chipModifier = Modifier
         .height(20.dp)
+        .then(if (monochrome) Modifier.clip(BadgeChipShape) else Modifier)
         .then(if (backgroundColor != null) Modifier.background(backgroundColor, BadgeChipShape) else Modifier)
         .then(if (outlineColor != null) Modifier.border(NuvioTheme.spacing.hairline, outlineColor, BadgeChipShape) else Modifier)
 
     Box(
         modifier = chipModifier
-            .padding(horizontal = 3.dp, vertical = NuvioTheme.spacing.xxs),
+            .padding(horizontal = if (monochrome) 6.dp else 3.dp, vertical = NuvioTheme.spacing.xxs),
         contentAlignment = Alignment.Center
     ) {
         AsyncImage(
             model = imageRequest,
             imageLoader = getBadgeImageLoader(context),
             contentDescription = badge.name,
+            colorFilter = monochromeFilter,
             modifier = Modifier
                 .height(NuvioTheme.spacing.lg)
                 .widthIn(min = 34.dp, max = 92.dp)
@@ -273,4 +298,62 @@ private fun String.toBadgeColorOrNull(): Color? {
         else -> return null
     }
     return argb.toLongOrNull(16)?.let { Color(it) }
+}
+
+
+/**
+ * Monochrome frosted-glass stream badge row used on the Cinema Detail Hero and Loading Overlay.
+ * Renders the user's configured custom StreamBadge items in monochrome, falling back to sleek
+ * monochrome text capsules when no custom badge rules matched.
+ */
+@Composable
+fun MonochromeStreamBadgesRow(
+    badges: List<StreamBadge>,
+    fallbackLabels: List<String> = emptyList(),
+    centered: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val imageBadges = remember(badges) { badges.filter { it.imageURL.isNotBlank() } }
+    val labelBadges = remember(badges) {
+        badges.filter { it.imageURL.isBlank() && it.name.isNotBlank() && it.tagStyle == StreamBadge.STYLE_LABEL }
+    }
+    val hasCustomBadges = imageBadges.isNotEmpty() || labelBadges.isNotEmpty()
+    if (!hasCustomBadges && fallbackLabels.isEmpty()) return
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(
+            space = 6.dp,
+            alignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (hasCustomBadges) {
+            labelBadges.forEach { badge ->
+                StreamLabelBadgeChip(badge = badge, monochrome = true)
+            }
+            imageBadges.forEach { badge ->
+                StreamImportedBadgeChip(badge = badge, monochrome = true)
+            }
+        } else {
+            fallbackLabels.forEach { label ->
+                Box(
+                    modifier = Modifier
+                        .height(20.dp)
+                        .clip(BadgeChipShape)
+                        .background(Color(0x28FFFFFF), BadgeChipShape)
+                        .border(0.75.dp, Color(0x52FFFFFF), BadgeChipShape)
+                        .padding(horizontal = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.94f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
 }

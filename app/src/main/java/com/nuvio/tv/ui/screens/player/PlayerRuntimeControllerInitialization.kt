@@ -624,6 +624,16 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
                 DefaultLoadControl.Builder()
                     .setBackBuffer(1_500, /* retainBackBufferFromKeyframe = */ true)
+                    .apply {
+                        if (com.nuvio.tv.core.player.FastPlaybackStart.isEnabled()) {
+                            setBufferDurationsMs(
+                                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                                DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+                                com.nuvio.tv.core.player.FastPlaybackStart.effectiveStartBufferMs(),
+                                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+                            )
+                        }
+                    }
                     .build()
             }
             _loadControl = loadControl

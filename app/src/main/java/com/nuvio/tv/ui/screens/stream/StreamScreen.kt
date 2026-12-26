@@ -540,6 +540,13 @@ fun StreamScreen(
                     null
                 },
                 progress = uiState.directAutoPlayProgress,
+                source = uiState.autoPlayStream?.let { s ->
+                    listOfNotNull(s.name, s.title, s.description, s.behaviorHints?.filename)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                        .takeIf { it.isNotBlank() }
+                },
+                badges = uiState.autoPlayStream?.badges.orEmpty(),
                 modifier = Modifier.fillMaxSize()
             )
         } else if (cinemaPage) {
