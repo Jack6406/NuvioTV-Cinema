@@ -734,6 +734,10 @@ internal fun CinemaDetailOptionsDialog(
     onToggleWatched: () -> Unit,
     onReadFullDescription: () -> Unit,
     onRandomEpisode: () -> Unit,
+    canRemindRelease: Boolean = false,
+    hasReleaseReminder: Boolean = false,
+    releaseReminderLabel: String? = null,
+    onToggleReleaseReminder: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     NuvioDialog(
@@ -753,6 +757,16 @@ internal fun CinemaDetailOptionsDialog(
                     onChangeBackdrop()
                 }
             )
+            if (canRemindRelease) {
+                val suffix = releaseReminderLabel?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                OptionActionRow(
+                    label = if (hasReleaseReminder) "Cancel Release Reminder$suffix" else "Remind Me on Release$suffix",
+                    onClick = {
+                        onToggleReleaseReminder()
+                        onDismiss()
+                    }
+                )
+            }
             OptionActionRow(
                 label = if (isInLibrary) "Remove from Library" else "Add to Library",
                 onClick = {

@@ -1313,6 +1313,7 @@ open class MainActivity : ComponentActivity() {
                              * `MainAppContent.kt` at the same level.
                              */
                             RewatchPromptOverlay(repository = rewatchConsentRepository)
+                            com.nuvio.tv.ui.screens.detail.ReleaseReminderHost(navController = navController)
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&

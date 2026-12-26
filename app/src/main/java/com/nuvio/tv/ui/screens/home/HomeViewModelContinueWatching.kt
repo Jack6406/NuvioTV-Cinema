@@ -218,7 +218,8 @@ private data class NextUpTmdbData(
     val overview: String?,
     val showDescription: String?,
     val rating: Double?,
-    val contentLanguage: String? = null
+    val contentLanguage: String? = null,
+    val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null
 )
 
 internal data class NextUpResolution(
@@ -2232,7 +2233,8 @@ private suspend fun HomeViewModel.enrichInProgressItem(
         contentLanguage = tmdbData?.contentLanguage
             ?: normalizeLanguageCode(meta.language)
             ?: countryToLanguageCode(meta.country)
-            ?: item.contentLanguage
+            ?: item.contentLanguage,
+        mdbListRatings = tmdbData?.mdbListRatings ?: item.mdbListRatings
     )
 }
 
@@ -3220,7 +3222,7 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
     if (!isSeriesTypeCW(progress.contentType)) {
         val startedAtMs = SystemClock.elapsedRealtime()
         val mdbEnabled = mdbListRepository.isAvailable(currentMdbListSettings)
-        val (movieMeta, mdbImdbRating) = coroutineScope {
+        val (movieMeta, mdbAllRatings) = coroutineScope {
             val movieDeferred = async {
                 runCatching {
                     tmdbMetadataService.fetchEnrichment(
@@ -3231,7 +3233,7 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
                 }.getOrNull()
             }
             val mdbDeferred = if (mdbEnabled) async {
-                runCatching { mdbListRepository.getImdbRatingForItem(progress.contentId, progress.contentType) }.getOrNull()
+                runCatching { mdbListRepository.getAllRatingsForItem(progress.contentId, progress.contentType) }.getOrNull()
             } else null
             movieDeferred.await() to mdbDeferred?.await()
         }
@@ -3251,8 +3253,9 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
                 airDate = null,
                 overview = it.description?.trim()?.takeIf { t -> t.isNotEmpty() },
                 showDescription = null,
-                rating = mdbImdbRating ?: it.rating,
-                contentLanguage = it.language
+                rating = mdbAllRatings?.imdb ?: it.rating,
+                contentLanguage = it.language,
+                mdbListRatings = mdbAllRatings
             )
         }
     }

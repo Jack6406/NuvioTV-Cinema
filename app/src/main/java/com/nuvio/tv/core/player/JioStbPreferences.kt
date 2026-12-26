@@ -300,6 +300,25 @@ object JioStbPreferences {
         persistCustomBackdrops(context, updated)
     }
 
+    fun mergeCustomBackdrops(context: Context, remote: Map<String, String>) {
+        if (remote.isEmpty()) return
+        ensureLoaded(context)
+        val merged = _customBackdrops.value.toMutableMap()
+        var changed = false
+        remote.forEach { (id, url) ->
+            val cleanId = id.trim()
+            val cleanUrl = url.trim()
+            if (cleanId.isNotEmpty() && cleanUrl.isNotEmpty() && merged[cleanId] != cleanUrl) {
+                merged[cleanId] = cleanUrl
+                changed = true
+            }
+        }
+        if (changed) {
+            _customBackdrops.value = merged
+            persistCustomBackdrops(context, merged)
+        }
+    }
+
     fun clearCustomBackdrop(context: Context, contentId: String) {
         if (contentId.isBlank()) return
         ensureLoaded(context)

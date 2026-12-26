@@ -2197,7 +2197,7 @@ private fun MetaDetailsContent(
     val showStandardOverallRatings = overallRatingsVisibility
         .showStandardDetailRatings(isMdbListRatingsActive)
     val visibleMdbListRatings = mdbListRatings.takeIf { isMdbListRatingsActive }
-    val hasRatingsSection = isTvShow && showEpisodeImdbRatings
+    val hasRatingsSection = false
     val strTabCast = stringResource(R.string.detail_tab_cast)
     val strTabRatings = stringResource(R.string.detail_tab_ratings)
     val strTabMoreLikeThis = stringResource(R.string.detail_tab_more_like_this)
@@ -3573,6 +3573,51 @@ private fun MetaDetailsContent(
         }
         }
 
+        val syncAndReminderEntry = remember(localContext) {
+            dagger.hilt.android.EntryPointAccessors.fromApplication(
+                localContext.applicationContext,
+                CinemaSyncAndReminderEntryPoint::class.java
+            )
+        }
+        val activeReminders by syncAndReminderEntry.releaseRemindersStore().reminders.collectAsState(initial = emptyMap())
+        val upcomingReminder = remember(meta.id, meta.name, meta.apiType, meta.releaseInfo, meta.videos) {
+            val today = java.time.LocalDate.now()
+            val nextUnairedEp = meta.videos
+                .mapNotNull { v ->
+                    val rawDate = v.released?.trim()?.take(10) ?: return@mapNotNull null
+                    val parsed = runCatching { java.time.LocalDate.parse(rawDate) }.getOrNull() ?: return@mapNotNull null
+                    if (parsed.isAfter(today)) v to parsed else null
+                }
+                .minByOrNull { it.second }
+            if (nextUnairedEp != null) {
+                val (ep, date) = nextUnairedEp
+                com.nuvio.tv.data.local.ReleaseReminder(
+                    contentId = meta.id,
+                    contentType = meta.apiType,
+                    title = meta.name,
+                    season = ep.season,
+                    episode = ep.episode,
+                    episodeTitle = ep.title,
+                    releaseDate = date
+                )
+            } else {
+                val rawMovieDate = meta.releaseInfo?.trim()?.take(10)
+                val parsedMovie = rawMovieDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                if (parsedMovie != null && parsedMovie.isAfter(today)) {
+                    com.nuvio.tv.data.local.ReleaseReminder(
+                        contentId = meta.id,
+                        contentType = meta.apiType,
+                        title = meta.name,
+                        season = null,
+                        episode = null,
+                        episodeTitle = null,
+                        releaseDate = parsedMovie
+                    )
+                } else null
+            }
+        }
+        val hasActiveReminder = upcomingReminder != null && activeReminders.containsKey(upcomingReminder.key)
+
         if (showDetailOptionsDialog) {
             CinemaDetailOptionsDialog(
                 title = meta.name,
@@ -3602,6 +3647,20 @@ private fun MetaDetailsContent(
                         }
                     }
                 },
+                canRemindRelease = upcomingReminder != null,
+                hasReleaseReminder = hasActiveReminder,
+                releaseReminderLabel = upcomingReminder?.let { r ->
+                    if (r.season != null && r.episode != null) "S${r.season}E${r.episode} · ${r.releaseDate}"
+                    else r.releaseDate.toString()
+                },
+                onToggleReleaseReminder = {
+                    val target = upcomingReminder ?: return@CinemaDetailOptionsDialog
+                    coroutineScope.launch {
+                        val active = syncAndReminderEntry.releaseRemindersStore().toggle(target)
+                        val msg = if (active) "Release reminder set for ${target.releaseDate}" else "Release reminder cancelled"
+                        android.widget.Toast.makeText(localContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onDismiss = { showDetailOptionsDialog = false }
             )
         }
@@ -3613,9 +3672,15 @@ private fun MetaDetailsContent(
                 hasCustomBackdrop = customBackdropUrl != null,
                 onSelectBackdrop = { url ->
                     com.nuvio.tv.core.player.JioStbPreferences.setCustomBackdrop(localContext, meta.id, url)
+                    coroutineScope.launch {
+                        syncAndReminderEntry.customBackdropsStore().setBackdrop(meta.id, url)
+                    }
                 },
                 onResetDefault = {
                     com.nuvio.tv.core.player.JioStbPreferences.clearCustomBackdrop(localContext, meta.id)
+                    coroutineScope.launch {
+                        syncAndReminderEntry.customBackdropsStore().clearBackdrop(meta.id)
+                    }
                 },
                 onDismiss = { showBackdropPickerDialog = false }
             )

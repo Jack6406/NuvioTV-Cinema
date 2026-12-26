@@ -865,18 +865,18 @@ private fun ProfileSelectionBackground(
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = 0.42f }
+                    .graphicsLayer { alpha = 0.64f }
             )
-            // Cinematic vignette + dark frosted scrim for crisp avatar & title legibility
+            // Balanced vignette scrim: artwork stays vivid while profile avatars & labels remain crisp
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.58f),
-                                0.45f to Color.Black.copy(alpha = 0.36f),
-                                1.0f to Color.Black.copy(alpha = 0.88f)
+                                0.0f to Color.Black.copy(alpha = 0.34f),
+                                0.45f to Color.Black.copy(alpha = 0.18f),
+                                1.0f to Color.Black.copy(alpha = 0.72f)
                             )
                         )
                     )

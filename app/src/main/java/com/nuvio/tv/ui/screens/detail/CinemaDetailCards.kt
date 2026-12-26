@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -31,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -162,10 +164,46 @@ internal fun CinemaEpisode(
                     )
                 }
             }
-            if (seen) {
-                Row(Modifier.align(Alignment.TopEnd).padding(7.dp), Arrangement.spacedBy(3.dp)) {
-                    if (rewatched) RewatchMarker(size = 17.dp, iconSize = 15.dp)
-                    WatchedMarker(size = 17.dp, iconSize = 15.dp)
+            val episodeScore = rating?.takeIf { it > 0.0 }
+            if (seen || episodeScore != null) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (episodeScore != null) {
+                        val badgeShape = RoundedCornerShape(6.dp)
+                        Row(
+                            modifier = Modifier
+                                .clip(badgeShape)
+                                .background(Color.Black.copy(alpha = 0.74f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            coil3.compose.AsyncImage(
+                                model = remember(context) {
+                                    ImageRequest.Builder(context)
+                                        .data(com.nuvio.tv.R.raw.imdb_logo_2016)
+                                        .crossfade(false)
+                                        .build()
+                                },
+                                contentDescription = "IMDb",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(11.dp).width(22.dp)
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.1f", episodeScore),
+                                style = EpisodeNumber,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (seen) {
+                        if (rewatched) RewatchMarker(size = 17.dp, iconSize = 15.dp)
+                        WatchedMarker(size = 17.dp, iconSize = 15.dp)
+                    }
                 }
             }
         }
@@ -198,11 +236,8 @@ internal fun CinemaEpisode(
                         episode.overview?.trim().orEmpty(), style = EpisodeText, color = ink,
                         maxLines = 3, overflow = TextOverflow.Ellipsis
                     )
-                    val line = remember(episode.released, rating) {
-                        listOfNotNull(
-                            episode.released?.let(::cinemaDate),
-                            rating?.takeIf { it > 0 }?.let { "IMDb " + String.format(Locale.getDefault(), "%.1f", it) }
-                        ).joinToString(" · ")
+                    val line = remember(episode.released) {
+                        episode.released?.let(::cinemaDate).orEmpty()
                     }
                     if (line.isNotEmpty()) Text(line, style = EpisodeNumber, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

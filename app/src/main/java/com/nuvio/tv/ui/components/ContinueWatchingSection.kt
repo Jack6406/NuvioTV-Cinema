@@ -1008,7 +1008,10 @@ fun ContinueWatchingCard(
                 is ContinueWatchingItem.InProgress -> item.progress.contentType.equals("movie", ignoreCase = true)
                 is ContinueWatchingItem.NextUp -> item.info.contentType.equals("movie", ignoreCase = true)
             }
-            val cwLetterboxd = (item as? ContinueWatchingItem.InProgress)?.mdbListRatings?.letterboxd?.takeIf { it > 0.0 }
+            val cwLetterboxd = when (item) {
+                is ContinueWatchingItem.InProgress -> item.mdbListRatings?.letterboxd
+                is ContinueWatchingItem.NextUp -> item.info.mdbListRatings?.letterboxd
+            }?.takeIf { it > 0.0 }
             val cwImdb: Double? = when (item) {
                 is ContinueWatchingItem.InProgress -> item.mdbListRatings?.imdb ?: item.episodeImdbRating?.toDouble()
                 is ContinueWatchingItem.NextUp -> item.info.imdbRating?.toDouble()

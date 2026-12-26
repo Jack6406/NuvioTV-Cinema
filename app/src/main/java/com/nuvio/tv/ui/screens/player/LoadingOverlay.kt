@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -144,7 +145,7 @@ fun LoadingOverlay(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.offset(y = (-120).dp)
+                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xl)
                 ) {
                     if (showLogo) {
                         val isLogoFillActive = progress != null
@@ -223,56 +224,30 @@ fun LoadingOverlay(
                         Spacer(modifier = Modifier.size(180.dp))
                     }
 
-                }
-                LaunchSpinner(modifier = Modifier.align(Alignment.Center))
-
-                // The horizontal progress bar is suppressed when the show logo
-                // is acting as the fill indicator. The text message stays visible.
-                val showHorizontalBar = progress != null && !showLogo
-                val showSpinner = true
-                if (!message.isNullOrBlank() || showHorizontalBar || !source.isNullOrBlank() || showSpinner) {
-                    val messageOffset = 80.dp
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .offset(y = messageOffset)
-                            .padding(horizontal = NuvioTheme.spacing.xl)
-                    ) {
+                    if (!source.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        LoadingLinkBadgesRow(source = source)
+                    }
+                    if (!message.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
                         Crossfade(
-                            targetState = message?.takeIf { it.isNotBlank() },
+                            targetState = message.takeIf { it.isNotBlank() },
                             animationSpec = tween(durationMillis = 260),
-                            label = "loadingMessageCrossfade",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
+                            label = "loadingMessageCrossfade"
                         ) { loadingMessage ->
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (loadingMessage != null) {
-                                    Text(
-                                        text = loadingMessage,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
+                            if (loadingMessage != null) {
+                                Text(
+                                    text = loadingMessage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
+                                )
                             }
                         }
-                        if (!source.isNullOrBlank()) {
-                            Text(
-                                text = source,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.55f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    }
+                    val showHorizontalBar = progress != null && !showLogo
+                    if (showHorizontalBar) {
                         if (showHorizontalBar) {
                             Spacer(modifier = Modifier.height(10.dp))
                             val animatedProgress by animateFloatAsState(
@@ -301,8 +276,6 @@ fun LoadingOverlay(
                             }
                         }
                     }
-                }
-            }
         }
     }
 }
@@ -339,4 +312,82 @@ private fun LaunchSpinner(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+        }
+    }
+
+@Composable
+private fun LoadingLinkBadgesRow(source: String) {
+    val badges = remember(source) { parseLoadingSourceBadges(source) }
+    if (badges.isEmpty()) return
+    androidx.compose.foundation.layout.Row(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        badges.forEach { (label, tint) ->
+            val shape = RoundedCornerShape(8.dp)
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = tint.copy(alpha = 0.22f),
+                        shape = shape
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = tint.copy(alpha = 0.55f),
+                        shape = shape
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.95f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private fun parseLoadingSourceBadges(raw: String): List<Pair<String, Color>> {
+    val upper = raw.uppercase(java.util.Locale.US)
+    val out = mutableListOf<Pair<String, Color>>()
+    when {
+        Regex("""\b(2160P|4K|UHD)\b""").containsMatchIn(upper) -> out += "4K" to Color(0xFFF5C518)
+        Regex("""\b1080P\b""").containsMatchIn(upper) -> out += "1080p" to Color(0xFF60A5FA)
+        Regex("""\b720P\b""").containsMatchIn(upper) -> out += "720p" to Color(0xFF94A3B8)
+    }
+    when {
+        Regex("""\b(DOLBY\s*VISION|DOVI|DV)\b""").containsMatchIn(upper) &&
+            Regex("""HDR10\+|HDR10""").containsMatchIn(upper) -> out += "DV · HDR10" to Color(0xFFA855F7)
+        Regex("""\b(DOLBY\s*VISION|DOVI|DV)\b""").containsMatchIn(upper) -> out += "Dolby Vision" to Color(0xFFA855F7)
+        Regex("""HDR10\+""").containsMatchIn(upper) -> out += "HDR10+" to Color(0xFFFB923C)
+        Regex("""\bHDR10\b|\bHDR\b""").containsMatchIn(upper) -> out += "HDR10" to Color(0xFFFB923C)
+    }
+    when {
+        Regex("""\bATMOS\b""").containsMatchIn(upper) -> out += "Atmos" to Color(0xFF38BDF8)
+        Regex("""\bTRUEHD\b""").containsMatchIn(upper) -> out += "TrueHD" to Color(0xFF38BDF8)
+        Regex("""DTS[-\s.]?(HD|X)""").containsMatchIn(upper) -> out += "DTS-HD" to Color(0xFF38BDF8)
+        Regex("""\b(DDP|DD\+|EAC3|E-AC-3)\b""").containsMatchIn(upper) -> out += "DD+" to Color(0xFF38BDF8)
+    }
+    when {
+        Regex("""\bREMUX\b""").containsMatchIn(upper) -> out += "REMUX" to Color(0xFF34D399)
+        Regex("""\b(BLURAY|BLU-RAY|BDRIP|BRRIP)\b""").containsMatchIn(upper) -> out += "BluRay" to Color(0xFF34D399)
+        Regex("""\b(WEB-DL|WEBDL|WEBRIP|WEB)\b""").containsMatchIn(upper) -> out += "WEB-DL" to Color(0xFF34D399)
+    }
+    when {
+        Regex("""\b(HEVC|H\.?265|X265)\b""").containsMatchIn(upper) -> out += "HEVC" to Color(0xFFCBD5E1)
+        Regex("""\bAV1\b""").containsMatchIn(upper) -> out += "AV1" to Color(0xFFCBD5E1)
+    }
+    when {
+        upper.contains("TB") || upper.contains("TORBOX") -> out += "TorBox" to Color(0xFF22C55E)
+        upper.contains("[RD") || upper.contains("REALDEBRID") || upper.contains("REAL-DEBRID") -> out += "RD" to Color(0xFF22C55E)
+        upper.contains("[AD") || upper.contains("ALLDEBRID") -> out += "AD" to Color(0xFF22C55E)
+        upper.contains("[PM") || upper.contains("PREMIUMIZE") -> out += "PM" to Color(0xFF22C55E)
+    }
+    Regex("""\b(\d+(?:\.\d+)?\s*(?:GB|MB))\b""").find(upper)?.let { m ->
+        out += m.groupValues[1].replace(" ", "") to Color(0xFF94A3B8)
+    }
+    return out.take(6)
 }

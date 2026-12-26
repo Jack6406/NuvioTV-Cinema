@@ -215,7 +215,9 @@ class ProfileSettingsSyncService @Inject constructor(
         "animeskip_settings",
         "track_preference",
         AmbientModeDataStore.FEATURE,
-        com.nuvio.tv.data.local.LiveTvFavoritesStore.FEATURE
+        com.nuvio.tv.data.local.LiveTvFavoritesStore.FEATURE,
+        com.nuvio.tv.data.local.CustomBackdropsStore.FEATURE,
+        com.nuvio.tv.data.local.ReleaseRemindersStore.FEATURE
     )
 
     init {

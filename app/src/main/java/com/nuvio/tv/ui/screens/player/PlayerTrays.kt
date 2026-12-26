@@ -6,6 +6,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -22,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -131,9 +133,19 @@ internal fun PlayerTrays(
             val last = remember { mutableStateOf(open ?: Tray.INFO) }
             open?.let { current -> SideEffect { last.value = current } }
             Crossfade(open ?: last.value, animationSpec = tween(190), label = "tray") { tab ->
+                val trayShape = RoundedCornerShape(18.dp)
                 Column(
-                    Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xED17181D)).padding(horizontal = 20.dp, vertical = 12.dp)
+                    Modifier.fillMaxWidth().height(168.dp).clip(trayShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x8A171C28),
+                                    Color(0xA60C0F16)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), trayShape)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                         .onPreviewKeyEvent {
                             val key = it.nativeKeyEvent
                             if (key.keyCode != KeyEvent.KEYCODE_DPAD_UP) false else {
