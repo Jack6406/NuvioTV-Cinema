@@ -248,7 +248,6 @@ fun LoadingOverlay(
                     }
                     val showHorizontalBar = progress != null && !showLogo
                     if (showHorizontalBar) {
-                        if (showHorizontalBar) {
                             Spacer(modifier = Modifier.height(10.dp))
                             val animatedProgress by animateFloatAsState(
                                 targetValue = progress.coerceIn(0f, 1f),
@@ -274,8 +273,9 @@ fun LoadingOverlay(
                                         )
                                 )
                             }
-                        }
                     }
+                }
+            }
         }
     }
 }
@@ -313,8 +313,6 @@ private fun LaunchSpinner(modifier: Modifier = Modifier) {
         }
     }
 }
-        }
-    }
 
 @Composable
 private fun LoadingLinkBadgesRow(source: String) {
