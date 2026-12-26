@@ -12,6 +12,9 @@ import com.nuvio.tv.domain.model.Subtitle
 import com.nuvio.tv.domain.model.WatchProgress
 import com.nuvio.tv.domain.model.enabledAddons
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -731,12 +734,126 @@ private fun PlayerRuntimeController.setApiSkipIntervals(api: List<SkipInterval>)
     recomputeMergedSkipIntervals()
 }
 
-/** Recompute the merged skipIntervals from chapters (priority) + API (gap-fill). */
+/** Recompute the merged skipIntervals from chapters + API + MKV/MP4 keyframe & thumbnail credits fitter. */
 internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
     val isMovie = contentType.equals("movie", ignoreCase = true)
-    val merged = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
-    if (merged == skipIntervals) return
-    skipIntervals = merged
+    val baseMerged = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
+    val merged = com.nuvio.tv.core.player.skiptimes.CinemaSkipTimeFitter.fit(
+        baseIntervals = baseMerged,
+        durationMs = currentPlaybackDurationMs(),
+        movie = isMovie,
+        evidence = fileSkipEvidence,
+        detectedCredits = pictureCreditsInterval
+    )
+    if (merged != skipIntervals) {
+        skipIntervals = merged
+    }
+    maybeLaunchFileSkipEvidenceAndCreditsFit()
+}
+
+/**
+ * Reads MKV/MP4 chapters & keyframes via [com.nuvio.tv.core.player.seekpreview.FileSkipEvidence]
+ * and runs thumbnail-based end-credits detection via [com.nuvio.tv.core.player.skiptimes.CreditsDetector]
+ * so Skip Intro & Skip Outro align accurately with the playing release.
+ */
+internal fun PlayerRuntimeController.maybeLaunchFileSkipEvidenceAndCreditsFit() {
+    if (!skipIntroEnabled) return
+    val url = currentStreamUrl.trim()
+    if (url.isBlank() || _uiState.value.isTorrentStream) return
+    if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return
+    if (skipFitStreamUrl == url) return
+
+    skipFitStreamUrl = url
+    fileSkipEvidence = null
+    pictureCreditsInterval = null
+    skipFitJob?.cancel()
+
+    val isMovie = contentType.equals("movie", ignoreCase = true)
+    val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, currentHeaders)
+    val userAgent = PlayerPlaybackNetworking.effectiveUserAgent(headers)
+    val mimeType = currentStreamMimeType
+    val titleKey = currentVideoId ?: contentId
+
+    skipFitJob = scope.launch(Dispatchers.IO) {
+        // Wait briefly for ExoPlayer/MPV to report media duration.
+        var durationMs = currentPlaybackDurationMs()
+        var attempts = 0
+        while (durationMs <= 0L && attempts < 20) {
+            delay(400L)
+            durationMs = currentPlaybackDurationMs()
+            attempts++
+        }
+        if (durationMs <= 60_000L || currentStreamUrl.trim() != url) return@launch
+
+        // Pass 1: MKV/MP4 container chapters + keyframe timestamps for exact cut snapping.
+        val evidence = runCatching {
+            com.nuvio.tv.core.player.seekpreview.FileSkipEvidence.read(
+                client = PlayerPlaybackNetworking.playbackHttpClient,
+                url = url,
+                headers = headers,
+                userAgent = userAgent,
+                durationMs = durationMs,
+                keyframes = true
+            )
+        }.getOrNull()
+
+        if (evidence != null && currentStreamUrl.trim() == url) {
+            withContext(Dispatchers.Main) {
+                if (currentStreamUrl.trim() == url) {
+                    fileSkipEvidence = evidence
+                    recomputeMergedSkipIntervals()
+                }
+            }
+        }
+
+        // Pass 2: Thumbnail-based black-frame + lettering credits detector for Skip Outro / Movie Credits.
+        val source = com.nuvio.tv.core.player.seekpreview.SeekThumbnailSource.from(
+            url = url,
+            headers = headers,
+            isTorrent = false,
+            isLive = false,
+            mimeType = mimeType
+        ) ?: return@launch
+
+        val engine = com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine(
+            userAgent = userAgent,
+            diskDir = java.io.File(context.cacheDir, "seek_thumbnails"),
+            clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
+        )
+        try {
+            engine.titleKey = titleKey
+            engine.playerDurationMs = durationMs
+            engine.setSources(listOf(source))
+            val credits = com.nuvio.tv.core.player.skiptimes.CreditsDetector.find(
+                durationMs = durationMs,
+                movie = isMovie,
+                grab = { atMs ->
+                    withTimeoutOrNull(4_000L) {
+                        kotlinx.coroutines.suspendCancellableCoroutine<com.nuvio.tv.core.player.skiptimes.CreditsDetector.FrameStats?> { cont ->
+                            engine.grab(atMs) { bmp ->
+                                val stats = bmp?.let { com.nuvio.tv.core.player.skiptimes.CreditsDetector.stats(it) }
+                                if (cont.isActive) cont.resumeWith(Result.success(stats))
+                            }
+                        }
+                    }
+                }
+            )
+            if (credits != null && currentStreamUrl.trim() == url) {
+                withContext(Dispatchers.Main) {
+                    if (currentStreamUrl.trim() == url) {
+                        pictureCreditsInterval = credits
+                        recomputeMergedSkipIntervals()
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Non-seekable streams gracefully keep API/chapter skip intervals.
+        } finally {
+            runCatching { engine.close() }
+        }
+    }
 }
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {

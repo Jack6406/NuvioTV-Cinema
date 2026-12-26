@@ -8,22 +8,12 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
-import android.view.TextureView
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.tv.material3.Text
-import com.nuvio.tv.ui.screens.home.cinema.cinemaText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -39,17 +29,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
-import androidx.compose.foundation.layout.padding
+import androidx.tv.material3.Text
+import com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine
+import com.nuvio.tv.core.player.seekpreview.SeekThumbnailSource
+import com.nuvio.tv.ui.screens.home.cinema.cinemaText
 import com.nuvio.tv.ui.theme.CinemaGlyphs
 import com.nuvio.tv.ui.theme.CinemaTokens
+import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
-// A short-lived decoder, separate from playback. Never queue an extraction per
-// remote repeat or keep a disk cache of video frames.
+// Local file decoder guard (non-HTTP sources).
 private val previewDecoder = Mutex()
 
 @Composable
@@ -63,13 +56,84 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
     val pending = player.pendingPreviewSeekPosition != null
     val remote = uri.scheme == "http" || uri.scheme == "https"
     val protected = controller.currentClearKeys != null
-    var frame by remember(url) { mutableStateOf<Bitmap?>(null) }
+    var localFrame by remember(url) { mutableStateOf<Bitmap?>(null) }
     val canDecode = !protected && url.isNotBlank()
-    val latestPending = rememberUpdatedState(pending)
-    val shown = rememberUpdatedState(visible)
 
-    // Follow the actual playback surface after release. Two alternating buffers
-    // keep the displayed frame intact while the next copy is in flight.
+    // Echo SeekThumbnailEngine: reads MKV/MP4/HLS/DASH seek index over HTTP Range requests
+    // and decodes single keyframes without spinning up a competing second ExoPlayer.
+    val echoEngine = remember(context) {
+        val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, viewModel.getCurrentHeaders())
+        val ua = PlayerPlaybackNetworking.effectiveUserAgent(headers)
+        val cacheDir = File(context.cacheDir, "seek_thumbnails")
+        SeekThumbnailEngine(
+            userAgent = ua,
+            diskDir = cacheDir,
+            clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
+        )
+    }
+
+    DisposableEffect(echoEngine) {
+        onDispose {
+            runCatching { echoEngine.close() }
+        }
+    }
+
+    // Point Echo engine at the active stream whenever stream URL / duration changes.
+    LaunchedEffect(echoEngine, url, canDecode, remote, player.isTorrentStream) {
+        if (!remote || !canDecode) {
+            echoEngine.setSources(emptyList())
+            return@LaunchedEffect
+        }
+        val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, viewModel.getCurrentHeaders())
+        val source = SeekThumbnailSource.from(
+            url = url,
+            headers = headers,
+            isTorrent = player.isTorrentStream,
+            isLive = false,
+            mimeType = controller.currentStreamMimeType
+        )
+        echoEngine.titleKey = controller.currentVideoId ?: controller.contentId
+        echoEngine.setSources(listOfNotNull(source))
+        if (source != null) {
+            echoEngine.prepare()
+        }
+    }
+
+    // Keep duration & buffering state in sync so thumbnails never compete with rebuffering.
+    LaunchedEffect(echoEngine, player.duration, player.isBuffering) {
+        if (player.duration > 0L) echoEngine.playerDurationMs = player.duration
+        echoEngine.playerBuffering = player.isBuffering
+    }
+
+    // Warm nearby keyframes when controls become visible; request exact target while scrubbing.
+    LaunchedEffect(echoEngine, visible, pending, remote, canDecode) {
+        if (!remote || !canDecode) return@LaunchedEffect
+        if (!visible) {
+            echoEngine.stopScrubbing()
+            return@LaunchedEffect
+        }
+        echoEngine.playerPositionMs = position.coerceAtLeast(0L)
+        if (!pending) {
+            echoEngine.warm(position.coerceAtLeast(0L))
+        }
+        var lastRequested = -1L
+        snapshotFlow { target.value.coerceAtLeast(0L) to pending }.conflate().collect { (posMs, isScrubbing) ->
+            val dir = when {
+                lastRequested < 0L -> 0
+                posMs > lastRequested -> 1
+                posMs < lastRequested -> -1
+                else -> 0
+            }
+            if (isScrubbing || lastRequested < 0L || kotlin.math.abs(posMs - lastRequested) >= 1500L) {
+                echoEngine.request(posMs, dir)
+                lastRequested = posMs
+            }
+        }
+    }
+
+    val echoThumbnail by echoEngine.thumbnail.collectAsState()
+
+    // Follow the actual playback surface after release when paused/settled (local & remote fallback).
     LaunchedEffect(url, pending, player.isBuffering, protected, visible) {
         if (!visible || pending || protected || player.isBuffering) return@LaunchedEffect
         val handler = Handler(Looper.getMainLooper())
@@ -89,14 +153,16 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
                 continue
             }
             if (copied.await()) {
-                spare = frame
-                frame = output
+                spare = localFrame
+                localFrame = output
                 if (!player.isPlaying) break
             } else spare = output
         }
     }
-    LaunchedEffect(url, pending, canDecode) {
-        if (pending || !canDecode) frame = null
+
+    // Local content:// or file:// streams use MediaMetadataRetriever.
+    LaunchedEffect(url, pending, canDecode, remote) {
+        if (pending || !canDecode) localFrame = null
         if (!pending || !canDecode || remote) return@LaunchedEffect
         if (Build.VERSION.SDK_INT < 27) return@LaunchedEffect
         try {
@@ -114,7 +180,7 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
                             val image = decoder.getScaledFrameAtTime(
                                 millis * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 400, 225
                             )
-                            withContext(Dispatchers.Main.immediate) { frame = image }
+                            withContext(Dispatchers.Main.immediate) { localFrame = image }
                             delay(60)
                         }
                     } finally {
@@ -125,9 +191,16 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Non-seekable sources retain the time label.
+            // Non-seekable local sources retain the time label.
         }
     }
+
+    val displayBitmap: Bitmap? = when {
+        remote && pending -> echoThumbnail?.bitmap ?: localFrame
+        remote -> echoThumbnail?.bitmap ?: localFrame
+        else -> localFrame
+    }
+
     val shape = RoundedCornerShape(12.5.dp)
     val fade = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(visible) { if (visible) fade.animateTo(1f, CinemaTokens.libraryFade) else fade.snapTo(0f) }
@@ -140,77 +213,27 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
             layout(constraints.maxWidth, 0) { preview.place(x, -h - 12.dp.roundToPx()) }
         }.graphicsLayer { alpha = fade.value }
             .clip(shape).background(CinemaTokens.GlassPanelFallback)
-            .border(0.5.dp, Color.White.copy(alpha = 0.1f), shape),
+            .border(0.5.dp, Color.White.copy(alpha = 0.14f), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(CinemaGlyphs.Film, null, Modifier.size(24.dp), tint = CinemaTokens.TextSecondary)
-        // Keep the decoder attached across key-up and direction reversals.
-        if (remote && canDecode) key(url) { NetworkPreview(viewModel, url, target, latestPending, shown) }
-        frame?.let { bitmap ->
-            Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize().background(Color.Black), contentScale = ContentScale.Fit)
+        displayBitmap?.let { bitmap ->
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                contentScale = ContentScale.Crop
+            )
         }
-        Text(formatTime(target.value), color = Color.White, style = cinemaText(11f, 15f),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
-                .background(Color.Black.copy(alpha = .76f), RoundedCornerShape(5.dp))
-                .padding(horizontal = 6.dp, vertical = 1.dp))
-    }
-}
-
-// A muted, paused decoder follows the latest seek target, including HLS and DASH.
-@Composable
-private fun NetworkPreview(model: PlayerViewModel, url: String, target: State<Long>, pending: State<Boolean>, shown: State<Boolean>) {
-    val context = LocalContext.current
-    val texture = remember(url) { TextureView(context).apply { isOpaque = false } }
-    AndroidView(factory = { texture }, modifier = Modifier.fillMaxSize())
-    LaunchedEffect(texture) {
-        if (url != model.getCurrentStreamUrl()) return@LaunchedEffect
-        var decoder: ExoPlayer? = null
-        try {
-            val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, model.getCurrentHeaders())
-            val http = OkHttpDataSource.Factory(PlayerPlaybackNetworking.playbackHttpClient)
-                .setUserAgent(PlayerPlaybackNetworking.effectiveUserAgent(headers))
-                .setDefaultRequestProperties(headers)
-            val preview = ExoPlayer.Builder(context.applicationContext)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(http))
-                .setLoadControl(DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(250, 1000, 0, 0)
-                    .setTargetBufferBytes(2 * 1024 * 1024).build())
-                .build()
-            decoder = preview
-            preview.volume = 0f
-            preview.playWhenReady = false
-            preview.trackSelectionParameters = preview.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .setMaxVideoSize(480, 270)
-                .setForceLowestBitrate(true)
-                .build()
-            preview.setScrubbingModeEnabled(true)
-            preview.setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            preview.setVideoTextureView(texture)
-            var requested = target.value.coerceAtLeast(0)
-            val media = MediaItem.Builder().setUri(url).setMimeType(model.controller.currentStreamMimeType).build()
-            preview.setMediaItem(media, requested)
-            preview.prepare()
-            // Media3 coalesces seeks in scrubbing mode. Drop intermediate remote
-            // repeats and send a final target even when release precedes buffering.
-            var wasPending = pending.value
-            snapshotFlow { Triple(target.value, pending.value, shown.value) }.conflate().collect { (position, moving, _) ->
-                if (!shown.value || preview.playerError != null) return@collect
-                val next = position.coerceAtLeast(0L)
-                if (next != requested && (moving || wasPending || kotlin.math.abs(next - requested) >= 2000L)) {
-                    preview.seekTo(next)
-                    requested = next
-                    delay(65)
-                }
-                wasPending = moving
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Some TVs only support one concurrent decoder. Leave playback intact.
-        } finally {
-            decoder?.release()
-        }
+        Text(
+            text = formatTime(target.value),
+            color = Color.White,
+            style = cinemaText(11f, 15f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 5.dp)
+                .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(5.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        )
     }
 }

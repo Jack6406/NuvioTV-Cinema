@@ -577,6 +577,10 @@ class PlayerRuntimeController(
     internal var skipIntervals: List<SkipInterval> = emptyList()
     internal var chapterSkipIntervals: List<SkipInterval> = emptyList()
     internal var apiSkipIntervals: List<SkipInterval> = emptyList()
+    internal var fileSkipEvidence: com.nuvio.tv.core.player.seekpreview.FileSkipEvidence.Evidence? = null
+    internal var pictureCreditsInterval: SkipInterval? = null
+    internal var skipFitStreamUrl: String? = null
+    internal var skipFitJob: Job? = null
     internal var skipDetectionChapters: List<PlayerChapter> = emptyList()
     internal var skipChaptersComputedForDuration: Long = 0L
     internal var skipIntroEnabled: Boolean = true
