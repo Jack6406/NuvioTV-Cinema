@@ -547,6 +547,9 @@ fun StreamScreen(
                         .takeIf { it.isNotBlank() }
                 },
                 badges = uiState.autoPlayStream?.badges.orEmpty(),
+                isUncachedTorBox = uiState.autoPlayStream?.let {
+                    com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(it)
+                } == true,
                 modifier = Modifier.fillMaxSize()
             )
         } else if (cinemaPage) {

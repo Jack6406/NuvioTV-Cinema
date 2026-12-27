@@ -20,6 +20,7 @@ import com.nuvio.tv.domain.model.StreamBadge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -48,11 +49,54 @@ class StreamPrefetcher @Inject constructor(
     private val streamBadgePresentation: StreamBadgePresentation
 ) {
     companion object {
+        private val RX_4K = Regex("""\b(2160p|4k|uhd)\b""")
+        private val RX_1080 = Regex("""\b1080p\b""")
+        private val RX_720 = Regex("""\b720p\b""")
+        private val RX_DV = Regex("""\b(dolby\s*vision|dovi|dv)\b""")
+        private val RX_HDR10_PLUS = Regex("""hdr10\+""")
+        private val RX_HDR10 = Regex("""\bhdr10\b""")
+        private val RX_HDR = Regex("""\bhdr\b""")
+        private val RX_ATMOS = Regex("""\batmos\b""")
+        private val RX_TRUEHD = Regex("""\btruehd\b""")
+        private val RX_DTSHD = Regex("""\bdts[-.\s]?hd\b""")
+        private val RX_DDP = Regex("""\b(ddp|dd\+|eac3)\b""")
+        private val RX_71 = Regex("""\b7\.1\b""")
+        private val RX_51 = Regex("""\b5\.1\b""")
+        private val RX_REMUX = Regex("""\bremux\b""")
+        private val RX_BLURAY = Regex("""\b(blu[-.\s]?ray|bdrip|brrip)\b""")
+        private val RX_WEBDL = Regex("""\bweb[-.\s]?dl\b""")
+        private val RX_WEBRIP = Regex("""\bwebrip\b""")
+        private val RX_HEVC = Regex("""\b(hevc|h\.?265|x265)\b""")
+        private val RX_AV1 = Regex("""\bav1\b""")
+        private val RX_SIZE = Regex("""(\d+(?:\.\d+)?)\s*(gb|mb)""", RegexOption.IGNORE_CASE)
+        private val RX_TORBOX = Regex("""(?i)(\[tb\b|torbox|\btb\s*[⚡⏳⬇☁+])""")
+        private val RX_UNCACHED = Regex("""(?i)(⏳|⬇|☁|\buncached\b|\bdownload\b|\btb-\]|\[tb\s*⏳|\[tb\s*⬇)""")
+        private val RX_CACHED = Regex("""(?i)(⚡|\bcached\b|\binstant\b|\[tb\+\]|\[tb\s*⚡)""")
+
         private val _winningBadgesByVideoId = MutableStateFlow<Map<String, List<String>>>(emptyMap())
         val winningBadgesByVideoId: StateFlow<Map<String, List<String>>> = _winningBadgesByVideoId.asStateFlow()
 
         private val _winningStreamBadgesByVideoId = MutableStateFlow<Map<String, List<StreamBadge>>>(emptyMap())
         val winningStreamBadgesByVideoId: StateFlow<Map<String, List<StreamBadge>>> = _winningStreamBadgesByVideoId.asStateFlow()
+
+        private val _winningUncachedTorBoxByVideoId = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+        val winningUncachedTorBoxByVideoId: StateFlow<Map<String, Boolean>> = _winningUncachedTorBoxByVideoId.asStateFlow()
+
+        fun isUncachedTorBoxText(raw: String?): Boolean {
+            if (raw.isNullOrBlank()) return false
+            if (!RX_TORBOX.containsMatchIn(raw)) return false
+            if (RX_CACHED.containsMatchIn(raw)) return false
+            return RX_UNCACHED.containsMatchIn(raw) || raw.contains("[TB]", ignoreCase = true)
+        }
+
+        fun isUncachedTorBoxStream(stream: Stream): Boolean {
+            if (stream.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.CACHED) return false
+            val combined = "${stream.name.orEmpty()} ${stream.title.orEmpty()} ${stream.description.orEmpty()}"
+            if (stream.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.NOT_CACHED) {
+                return RX_TORBOX.containsMatchIn(combined) || stream.addonName.contains("torbox", ignoreCase = true)
+            }
+            return isUncachedTorBoxText(combined)
+        }
 
         internal fun publishWinningBadges(
             videoId: String,
@@ -60,31 +104,34 @@ class StreamPrefetcher @Inject constructor(
             customBadges: List<StreamBadge> = emptyList()
         ) {
             val baseId = videoId.substringBefore(":")
+            val uncachedTb = isUncachedTorBoxStream(stream)
+            _winningUncachedTorBoxByVideoId.update { prev ->
+                val updated = prev.toMutableMap()
+                updated[videoId] = uncachedTb
+                if (baseId.isNotBlank() && baseId != videoId) updated[baseId] = uncachedTb
+                if (updated.size > 40) updated.keys.firstOrNull()?.let(updated::remove)
+                updated
+            }
+
             if (customBadges.isNotEmpty()) {
-                val updatedCustom = _winningStreamBadgesByVideoId.value.toMutableMap()
-                updatedCustom[videoId] = customBadges
-                if (baseId.isNotBlank() && baseId != videoId) {
-                    updatedCustom[baseId] = customBadges
+                _winningStreamBadgesByVideoId.update { prev ->
+                    val updated = prev.toMutableMap()
+                    updated[videoId] = customBadges
+                    if (baseId.isNotBlank() && baseId != videoId) updated[baseId] = customBadges
+                    if (updated.size > 40) updated.keys.firstOrNull()?.let(updated::remove)
+                    updated
                 }
-                if (updatedCustom.size > 40) {
-                    val oldestKey = updatedCustom.keys.firstOrNull()
-                    if (oldestKey != null) updatedCustom.remove(oldestKey)
-                }
-                _winningStreamBadgesByVideoId.value = updatedCustom
             }
 
             val badges = extractWinningStreamBadges(stream)
             if (badges.isEmpty()) return
-            val updated = _winningBadgesByVideoId.value.toMutableMap()
-            updated[videoId] = badges
-            if (baseId.isNotBlank() && baseId != videoId) {
-                updated[baseId] = badges
+            _winningBadgesByVideoId.update { prev ->
+                val updated = prev.toMutableMap()
+                updated[videoId] = badges
+                if (baseId.isNotBlank() && baseId != videoId) updated[baseId] = badges
+                if (updated.size > 40) updated.keys.firstOrNull()?.let(updated::remove)
+                updated
             }
-            if (updated.size > 40) {
-                val oldestKey = updated.keys.firstOrNull()
-                if (oldestKey != null) updated.remove(oldestKey)
-            }
-            _winningBadgesByVideoId.value = updated
         }
 
         private fun extractWinningStreamBadges(stream: Stream): List<String> {
@@ -98,19 +145,17 @@ class StreamPrefetcher @Inject constructor(
             val lower = raw.lowercase()
             val out = LinkedHashSet<String>()
 
-            // 1. Resolution
             when {
-                Regex("""\b(2160p|4k|uhd)\b""").containsMatchIn(lower) -> out += "4K"
-                Regex("""\b1080p\b""").containsMatchIn(lower) -> out += "1080p"
-                Regex("""\b720p\b""").containsMatchIn(lower) -> out += "720p"
+                RX_4K.containsMatchIn(lower) -> out += "4K"
+                RX_1080.containsMatchIn(lower) -> out += "1080p"
+                RX_720.containsMatchIn(lower) -> out += "720p"
                 !stream.quality.isNullOrBlank() -> out += stream.quality.trim()
             }
 
-            // 2. HDR format
-            val hasDv = Regex("""\b(dolby\s*vision|dovi|dv)\b""").containsMatchIn(lower)
-            val hasHdr10Plus = Regex("""hdr10\+""").containsMatchIn(lower)
-            val hasHdr10 = Regex("""\bhdr10\b""").containsMatchIn(lower)
-            val hasHdr = Regex("""\bhdr\b""").containsMatchIn(lower)
+            val hasDv = RX_DV.containsMatchIn(lower)
+            val hasHdr10Plus = RX_HDR10_PLUS.containsMatchIn(lower)
+            val hasHdr10 = RX_HDR10.containsMatchIn(lower)
+            val hasHdr = RX_HDR.containsMatchIn(lower)
             when {
                 hasDv && (hasHdr10Plus || hasHdr10 || hasHdr) -> out += "DV · HDR10"
                 hasDv -> out += "DV"
@@ -119,43 +164,36 @@ class StreamPrefetcher @Inject constructor(
                 hasHdr -> out += "HDR"
             }
 
-            // 3. Audio
             when {
-                Regex("""\batmos\b""").containsMatchIn(lower) -> out += "Atmos"
-                Regex("""\btruehd\b""").containsMatchIn(lower) -> out += "TrueHD"
-                Regex("""\bdts[-.\s]?hd\b""").containsMatchIn(lower) -> out += "DTS-HD"
-                Regex("""\b(ddp|dd\+|eac3)\b""").containsMatchIn(lower) -> out += "DD+"
-                Regex("""\b7\.1\b""").containsMatchIn(lower) -> out += "7.1"
-                Regex("""\b5\.1\b""").containsMatchIn(lower) -> out += "5.1"
+                RX_ATMOS.containsMatchIn(lower) -> out += "Atmos"
+                RX_TRUEHD.containsMatchIn(lower) -> out += "TrueHD"
+                RX_DTSHD.containsMatchIn(lower) -> out += "DTS-HD"
+                RX_DDP.containsMatchIn(lower) -> out += "DD+"
+                RX_71.containsMatchIn(lower) -> out += "7.1"
+                RX_51.containsMatchIn(lower) -> out += "5.1"
             }
 
-            // 4. Source / Rip type
             when {
-                Regex("""\bremux\b""").containsMatchIn(lower) -> out += "Remux"
-                Regex("""\b(blu[-.\s]?ray|bdrip|brrip)\b""").containsMatchIn(lower) -> out += "BluRay"
-                Regex("""\bweb[-.\s]?dl\b""").containsMatchIn(lower) -> out += "WEB-DL"
-                Regex("""\bwebrip\b""").containsMatchIn(lower) -> out += "WEBRip"
+                RX_REMUX.containsMatchIn(lower) -> out += "Remux"
+                RX_BLURAY.containsMatchIn(lower) -> out += "BluRay"
+                RX_WEBDL.containsMatchIn(lower) -> out += "WEB-DL"
+                RX_WEBRIP.containsMatchIn(lower) -> out += "WEBRip"
             }
 
-            // 5. Video Codec
             when {
-                Regex("""\b(hevc|h\.?265|x265)\b""").containsMatchIn(lower) -> out += "HEVC"
-                Regex("""\bav1\b""").containsMatchIn(lower) -> out += "AV1"
+                RX_HEVC.containsMatchIn(lower) -> out += "HEVC"
+                RX_AV1.containsMatchIn(lower) -> out += "AV1"
             }
 
-            // 6. Cached / Debrid tag
             if (lower.contains("torbox") || raw.contains("TB+") || raw.contains("[TB]")) {
                 out += "TorBox"
             } else if (TrashGuidesRanker.isCachedOrDirect(stream)) {
                 out += "Cached"
             }
 
-            // 7. File size
-            val sizeMatch = Regex("""(\d+(?:\.\d+)?)\s*(gb|mb)""", RegexOption.IGNORE_CASE).find(raw)
+            val sizeMatch = RX_SIZE.find(raw)
             if (sizeMatch != null) {
-                val num = sizeMatch.groupValues[1]
-                val unit = sizeMatch.groupValues[2].uppercase()
-                out += "$num $unit"
+                out += "${sizeMatch.groupValues[1]} ${sizeMatch.groupValues[2].uppercase()}"
             } else {
                 val bytes = stream.behaviorHints?.videoSize ?: 0L
                 if (bytes > 0L) {
@@ -261,10 +299,13 @@ class StreamPrefetcher @Inject constructor(
                                     .getOrElse { best.badges }
                                 publishWinningBadges(videoId, best, customBadges)
                                 prewarmedUrl = bestUrl
-                                playbackConnectionPrewarmer.prewarm(
-                                    url = bestUrl,
-                                    headers = best.behaviorHints?.proxyHeaders?.request
-                                )
+                                // Only prewarm cached/direct streams so we don't trigger uncached TorBox handlers early.
+                                if (!isUncachedTorBoxStream(best) && TrashGuidesRanker.isCachedOrDirect(best)) {
+                                    playbackConnectionPrewarmer.prewarm(
+                                        url = bestUrl,
+                                        headers = best.behaviorHints?.proxyHeaders?.request
+                                    )
+                                }
                             }
                         }
                     }

@@ -831,23 +831,20 @@ internal fun PlayerRuntimeController.maybeLaunchFileSkipEvidenceAndCreditsFit() 
                 mimeType = mimeType
             ) ?: return@launch
 
+            val sharedEngine = getOrCreateSharedSeekEngine(url, headers)
             val credits = withContext(Dispatchers.IO) {
-                val engine = com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine(
-                    userAgent = userAgent,
-                    diskDir = java.io.File(context.cacheDir, "seek_thumbnails"),
-                    clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
-                )
                 try {
-                    engine.titleKey = titleKey
-                    engine.playerDurationMs = durationMs
-                    engine.setSources(listOf(source))
+                    sharedEngine.titleKey = titleKey
+                    sharedEngine.playerDurationMs = durationMs
+                    sharedEngine.setSources(listOf(source))
                     com.nuvio.tv.core.player.skiptimes.CreditsDetector.find(
                         durationMs = durationMs,
                         movie = isMovie,
                         grab = { atMs ->
+                            if (isUserActivelyScrubbing) return@find null
                             withTimeoutOrNull(4_000L) {
                                 kotlinx.coroutines.suspendCancellableCoroutine<com.nuvio.tv.core.player.skiptimes.CreditsDetector.FrameStats?> { cont ->
-                                    engine.grab(atMs) { bmp ->
+                                    sharedEngine.grab(atMs) { bmp ->
                                         val stats = bmp?.let { com.nuvio.tv.core.player.skiptimes.CreditsDetector.stats(it) }
                                         if (cont.isActive) cont.resumeWith(Result.success(stats))
                                     }
@@ -859,8 +856,6 @@ internal fun PlayerRuntimeController.maybeLaunchFileSkipEvidenceAndCreditsFit() 
                     throw cancelled
                 } catch (_: Throwable) {
                     null
-                } finally {
-                    runCatching { engine.close() }
                 }
             }
             if (credits != null && currentStreamUrl.trim() == url) {

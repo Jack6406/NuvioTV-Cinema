@@ -1907,6 +1907,9 @@ private suspend fun HomeViewModel.enrichVisibleContinueWatchingItems(
         if (state.continueWatchingItems == enrichedMain && state.upcomingItems == enrichedUpcoming) {
             state
         } else {
+            enrichedMain.firstOrNull()?.let { topCw ->
+                streamPrefetcher.prefetchContinueWatchingItem(topCw, immediate = false)
+            }
             state.copy(continueWatchingItems = enrichedMain, upcomingItems = enrichedUpcoming)
         }
     }

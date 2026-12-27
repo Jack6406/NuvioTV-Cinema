@@ -144,7 +144,25 @@ internal fun PlayerDebugStatsOverlay(
             }
             val streamUrl = viewModel.getCurrentStreamUrl()
             val type = DebugStat("type", viewModel.getStreamTypeLabel())
-            stats = listOf(type) + withContext(Dispatchers.IO) { sampler.sample(snapshot, streamUrl) }
+            val sampled = withContext(Dispatchers.IO) {
+                val base = sampler.sample(snapshot, streamUrl)
+                val fup = com.nuvio.tv.core.player.FupUsageTracker.sample(context)
+                val memSnap = PlayerMemoryReporter.latestSnapshot.value
+                val extra = buildList {
+                    add(DebugStat("fup", fup.formatSummary(), warn = fup.percentUsed >= 85))
+                    if (memSnap.rssMb > 0) {
+                        add(
+                            DebugStat(
+                                "ram",
+                                "${memSnap.rssMb}MB RSS · ${memSnap.deviceAvailMb}MB free",
+                                warn = memSnap.deviceLowMemory || memSnap.deviceAvailMb in 1L..220L
+                            )
+                        )
+                    }
+                }
+                base + extra
+            }
+            stats = listOf(type) + sampled
             delay(1000L)
         }
     }

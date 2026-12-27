@@ -953,11 +953,29 @@ class StreamScreenViewModel @Inject constructor(
                                 )
                                 val allStreams = orderedStreams.flattenInSearchOrder()
                                 val earlyQualityMatch = com.nuvio.tv.core.streams.TrashGuidesRanker.findEarlyFireMatch(allStreams)
+                                    ?.let { topPick ->
+                                        val cachedPeers = allStreams.filter {
+                                            !it.isExternal() &&
+                                                !it.getStreamUrl().isNullOrBlank() &&
+                                                com.nuvio.tv.core.streams.TrashGuidesRanker.isCachedOrDirect(it)
+                                        }.take(3)
+                                        if (cachedPeers.size >= 2) {
+                                            com.nuvio.tv.core.streams.FastStreamRacer.raceTopCandidates(
+                                                candidates = (listOf(topPick) + cachedPeers).distinctBy { it.getStreamUrl() }.take(3),
+                                                maxConcurrent = 3,
+                                                timeoutMs = 1_800L
+                                            ) ?: topPick
+                                        } else {
+                                            topPick
+                                        }
+                                    }
                                 if (earlyQualityMatch != null) {
-                                    playbackConnectionPrewarmer.prewarm(
-                                        url = earlyQualityMatch.getStreamUrl(),
-                                        headers = earlyQualityMatch.behaviorHints?.proxyHeaders?.request
-                                    )
+                                    if (!com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(earlyQualityMatch)) {
+                                        playbackConnectionPrewarmer.prewarm(
+                                            url = earlyQualityMatch.getStreamUrl(),
+                                            headers = earlyQualityMatch.behaviorHints?.proxyHeaders?.request
+                                        )
+                                    }
                                     resolvedAutoPlayTarget = true
                                     autoSelectTriggered = true
                                     updateUiStateIfChanged {

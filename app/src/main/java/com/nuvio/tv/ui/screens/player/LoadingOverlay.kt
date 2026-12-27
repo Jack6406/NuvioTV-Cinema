@@ -39,7 +39,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -49,7 +48,6 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.StreamBadge
-import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.MonochromeStreamBadgesRow
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.MaterialTheme
@@ -68,6 +66,8 @@ fun LoadingOverlay(
     source: String? = null,
     /** Matched custom StreamBadge items for the selected stream. */
     badges: List<StreamBadge> = emptyList(),
+    /** True when the selected stream is an uncached TorBox link. */
+    isUncachedTorBox: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var logoLoadFailed by remember(logoUrl) { mutableStateOf(false) }
@@ -228,9 +228,14 @@ fun LoadingOverlay(
                         Spacer(modifier = Modifier.size(180.dp))
                     }
 
-                    if (badges.isNotEmpty() || !source.isNullOrBlank()) {
+                    val showUncached = isUncachedTorBox || com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxText(source)
+                    if (badges.isNotEmpty() || !source.isNullOrBlank() || showUncached) {
                         Spacer(modifier = Modifier.height(18.dp))
-                        LoadingLinkBadgesRow(source = source.orEmpty(), badges = badges)
+                        LoadingLinkBadgesRow(
+                            source = source.orEmpty(),
+                            badges = badges,
+                            showUncachedTorBox = showUncached
+                        )
                     }
                     if (!message.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -284,91 +289,80 @@ fun LoadingOverlay(
     }
 }
 
-/** The app-launch spinner: eight white spokes that fade, turning in 15 degree steps, 24 times a second. */
 @Composable
-private fun LaunchSpinner(modifier: Modifier = Modifier) {
-    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val side = (screenHeight * 64f / 1080f).coerceAtLeast(44f).dp
-    val turn = rememberInfiniteTransition(label = "launchSpinner").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 1000, easing = LinearEasing)),
-        label = "launchSpinnerTurn"
-    )
-    androidx.compose.foundation.Canvas(modifier = modifier.size(side)) {
-        val radius = size.width / 2f
-        val stroke = radius * 0.24f
-        val step = kotlin.math.floor(turn.value * 24f) * 15f
-        rotate(step, pivot = center) {
-            repeat(8) { index ->
-                val light = (index + 1) / 8f
-                val alpha = (38 + 217 * light * light) / 255f
-                val angle = Math.toRadians((index * 45.0) - 90.0)
-                val dx = kotlin.math.cos(angle).toFloat()
-                val dy = kotlin.math.sin(angle).toFloat()
-                drawLine(
-                    color = Color.White.copy(alpha = alpha),
-                    start = androidx.compose.ui.geometry.Offset(center.x + dx * radius * 0.5f, center.y + dy * radius * 0.5f),
-                    end = androidx.compose.ui.geometry.Offset(center.x + dx * radius * 0.88f, center.y + dy * radius * 0.88f),
-                    strokeWidth = stroke,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoadingLinkBadgesRow(source: String, badges: List<StreamBadge> = emptyList()) {
+private fun LoadingLinkBadgesRow(
+    source: String,
+    badges: List<StreamBadge> = emptyList(),
+    showUncachedTorBox: Boolean = false
+) {
     val fallbackLabels = remember(source, badges) {
-        if (badges.isNotEmpty()) emptyList() else parseLoadingSourceBadges(source).map { it.first }
+        if (badges.isNotEmpty()) emptyList() else parseLoadingSourceBadges(source)
     }
-    if (badges.isEmpty() && fallbackLabels.isEmpty()) return
+    if (badges.isEmpty() && fallbackLabels.isEmpty() && !showUncachedTorBox) return
     MonochromeStreamBadgesRow(
         badges = badges,
         fallbackLabels = fallbackLabels,
-        centered = true
+        centered = true,
+        showUncachedTorBox = showUncachedTorBox
     )
 }
 
-private fun parseLoadingSourceBadges(raw: String): List<Pair<String, Color>> {
+private val LO_RX_4K = Regex("""\b(2160P|4K|UHD)\b""")
+private val LO_RX_1080 = Regex("""\b1080P\b""")
+private val LO_RX_720 = Regex("""\b720P\b""")
+private val LO_RX_DV = Regex("""\b(DOLBY\s*VISION|DOVI|DV)\b""")
+private val LO_RX_HDR10_ANY = Regex("""HDR10\+|HDR10""")
+private val LO_RX_HDR10_PLUS = Regex("""HDR10\+""")
+private val LO_RX_HDR = Regex("""\bHDR10\b|\bHDR\b""")
+private val LO_RX_ATMOS = Regex("""\bATMOS\b""")
+private val LO_RX_TRUEHD = Regex("""\bTRUEHD\b""")
+private val LO_RX_DTSHD = Regex("""DTS[-\s.]?(HD|X)""")
+private val LO_RX_DDP = Regex("""\b(DDP|DD\+|EAC3|E-AC-3)\b""")
+private val LO_RX_REMUX = Regex("""\bREMUX\b""")
+private val LO_RX_BLURAY = Regex("""\b(BLURAY|BLU-RAY|BDRIP|BRRIP)\b""")
+private val LO_RX_WEB = Regex("""\b(WEB-DL|WEBDL|WEBRIP|WEB)\b""")
+private val LO_RX_HEVC = Regex("""\b(HEVC|H\.?265|X265)\b""")
+private val LO_RX_AV1 = Regex("""\bAV1\b""")
+private val LO_RX_SIZE = Regex("""\b(\d+(?:\.\d+)?\s*(?:GB|MB))\b""")
+
+private fun parseLoadingSourceBadges(raw: String): List<String> {
+    if (raw.isBlank()) return emptyList()
     val upper = raw.uppercase(java.util.Locale.US)
-    val out = mutableListOf<Pair<String, Color>>()
+    val out = ArrayList<String>(6)
     when {
-        Regex("""\b(2160P|4K|UHD)\b""").containsMatchIn(upper) -> out += "4K" to Color(0xFFF5C518)
-        Regex("""\b1080P\b""").containsMatchIn(upper) -> out += "1080p" to Color(0xFF60A5FA)
-        Regex("""\b720P\b""").containsMatchIn(upper) -> out += "720p" to Color(0xFF94A3B8)
+        LO_RX_4K.containsMatchIn(upper) -> out += "4K"
+        LO_RX_1080.containsMatchIn(upper) -> out += "1080p"
+        LO_RX_720.containsMatchIn(upper) -> out += "720p"
     }
     when {
-        Regex("""\b(DOLBY\s*VISION|DOVI|DV)\b""").containsMatchIn(upper) &&
-            Regex("""HDR10\+|HDR10""").containsMatchIn(upper) -> out += "DV · HDR10" to Color(0xFFA855F7)
-        Regex("""\b(DOLBY\s*VISION|DOVI|DV)\b""").containsMatchIn(upper) -> out += "Dolby Vision" to Color(0xFFA855F7)
-        Regex("""HDR10\+""").containsMatchIn(upper) -> out += "HDR10+" to Color(0xFFFB923C)
-        Regex("""\bHDR10\b|\bHDR\b""").containsMatchIn(upper) -> out += "HDR10" to Color(0xFFFB923C)
+        LO_RX_DV.containsMatchIn(upper) && LO_RX_HDR10_ANY.containsMatchIn(upper) -> out += "DV · HDR10"
+        LO_RX_DV.containsMatchIn(upper) -> out += "Dolby Vision"
+        LO_RX_HDR10_PLUS.containsMatchIn(upper) -> out += "HDR10+"
+        LO_RX_HDR.containsMatchIn(upper) -> out += "HDR10"
     }
     when {
-        Regex("""\bATMOS\b""").containsMatchIn(upper) -> out += "Atmos" to Color(0xFF38BDF8)
-        Regex("""\bTRUEHD\b""").containsMatchIn(upper) -> out += "TrueHD" to Color(0xFF38BDF8)
-        Regex("""DTS[-\s.]?(HD|X)""").containsMatchIn(upper) -> out += "DTS-HD" to Color(0xFF38BDF8)
-        Regex("""\b(DDP|DD\+|EAC3|E-AC-3)\b""").containsMatchIn(upper) -> out += "DD+" to Color(0xFF38BDF8)
+        LO_RX_ATMOS.containsMatchIn(upper) -> out += "Atmos"
+        LO_RX_TRUEHD.containsMatchIn(upper) -> out += "TrueHD"
+        LO_RX_DTSHD.containsMatchIn(upper) -> out += "DTS-HD"
+        LO_RX_DDP.containsMatchIn(upper) -> out += "DD+"
     }
     when {
-        Regex("""\bREMUX\b""").containsMatchIn(upper) -> out += "REMUX" to Color(0xFF34D399)
-        Regex("""\b(BLURAY|BLU-RAY|BDRIP|BRRIP)\b""").containsMatchIn(upper) -> out += "BluRay" to Color(0xFF34D399)
-        Regex("""\b(WEB-DL|WEBDL|WEBRIP|WEB)\b""").containsMatchIn(upper) -> out += "WEB-DL" to Color(0xFF34D399)
+        LO_RX_REMUX.containsMatchIn(upper) -> out += "REMUX"
+        LO_RX_BLURAY.containsMatchIn(upper) -> out += "BluRay"
+        LO_RX_WEB.containsMatchIn(upper) -> out += "WEB-DL"
     }
     when {
-        Regex("""\b(HEVC|H\.?265|X265)\b""").containsMatchIn(upper) -> out += "HEVC" to Color(0xFFCBD5E1)
-        Regex("""\bAV1\b""").containsMatchIn(upper) -> out += "AV1" to Color(0xFFCBD5E1)
+        LO_RX_HEVC.containsMatchIn(upper) -> out += "HEVC"
+        LO_RX_AV1.containsMatchIn(upper) -> out += "AV1"
     }
     when {
-        upper.contains("TB") || upper.contains("TORBOX") -> out += "TorBox" to Color(0xFF22C55E)
-        upper.contains("[RD") || upper.contains("REALDEBRID") || upper.contains("REAL-DEBRID") -> out += "RD" to Color(0xFF22C55E)
-        upper.contains("[AD") || upper.contains("ALLDEBRID") -> out += "AD" to Color(0xFF22C55E)
-        upper.contains("[PM") || upper.contains("PREMIUMIZE") -> out += "PM" to Color(0xFF22C55E)
+        upper.contains("TB") || upper.contains("TORBOX") -> out += "TorBox"
+        upper.contains("[RD") || upper.contains("REALDEBRID") || upper.contains("REAL-DEBRID") -> out += "RD"
+        upper.contains("[AD") || upper.contains("ALLDEBRID") -> out += "AD"
+        upper.contains("[PM") || upper.contains("PREMIUMIZE") -> out += "PM"
     }
-    Regex("""\b(\d+(?:\.\d+)?\s*(?:GB|MB))\b""").find(upper)?.let { m ->
-        out += m.groupValues[1].replace(" ", "") to Color(0xFF94A3B8)
+    LO_RX_SIZE.find(upper)?.let { m ->
+        out += m.groupValues[1].replace(" ", "")
     }
     return out.take(6)
 }

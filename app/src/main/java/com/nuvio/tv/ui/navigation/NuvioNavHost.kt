@@ -1539,7 +1539,8 @@ private fun PlaybackNavHost(
                 onNavigateToLicensesAttributions = {
                     navController.navigate(Screen.LicensesAttributions.route)
                 },
-                onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
+                onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) },
+                onNavigateToSpeedTest = { navController.navigate(Screen.SpeedTest.route) }
             )
         }
 
@@ -1599,7 +1600,16 @@ private fun PlaybackNavHost(
                 },
                 onNavigateToLicensesAttributions = {
                     navController.navigate(Screen.LicensesAttributions.route)
+                },
+                onNavigateToSpeedTest = {
+                    navController.navigate(Screen.SpeedTest.route)
                 }
+            )
+        }
+
+        composable(Screen.SpeedTest.route) {
+            com.nuvio.tv.ui.screens.speedtest.SpeedTestScreen(
+                onBackPress = { navController.popBackStack() }
             )
         }
 

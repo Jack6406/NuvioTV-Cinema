@@ -222,6 +222,14 @@ internal fun PlayerRuntimeController.initializePlayer(
                 )
             }
             resetLoadingOverlayForNewStream()
+            runCatching {
+                PlayerMemoryReporter.bufferedAheadProvider = {
+                    val p = _exoPlayer
+                    if (p != null) (p.bufferedPosition - p.currentPosition).coerceAtLeast(0L) else -1L
+                }
+                PlayerMemoryReporter.startSampling(context)
+                com.nuvio.tv.core.player.FupUsageTracker.sample(context)
+            }
             _uiState.update { it.copy(canPlayWithoutAudio = false) }
             if (startPaused) {
                 userPausedManually = true

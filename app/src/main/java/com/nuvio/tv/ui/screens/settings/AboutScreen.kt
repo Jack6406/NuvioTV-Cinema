@@ -59,6 +59,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 fun AboutScreen(
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
+    onNavigateToSpeedTest: () -> Unit = {},
     onBackPress: () -> Unit = {}
 ) {
     BackHandler { onBackPress() }
@@ -69,7 +70,8 @@ fun AboutScreen(
     ) {
         AboutSettingsContent(
             onNavigateToSupportersContributors = onNavigateToSupportersContributors,
-            onNavigateToLicensesAttributions = onNavigateToLicensesAttributions
+            onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+            onNavigateToSpeedTest = onNavigateToSpeedTest
         )
     }
 }
@@ -78,6 +80,7 @@ fun AboutScreen(
 fun AboutSettingsContent(
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
+    onNavigateToSpeedTest: () -> Unit = {},
     initialFocusRequester: FocusRequester? = null
 ) {
     val context = LocalContext.current
@@ -186,6 +189,13 @@ fun AboutSettingsContent(
                                     onClick = onNavigateToSupportersContributors
                                 )
                             }
+
+                            SettingsActionRow(
+                                title = "Speed Test & Diagnostics",
+                                subtitle = "Test Cloudflare Mbps, TorBox ping, addon latency, 2 GB RAM & Airtel FUP",
+                                trailingIcon = CinemaGlyphs.ChevronRight,
+                                onClick = onNavigateToSpeedTest
+                            )
 
                             SettingsActionRow(
                                 title = stringResource(R.string.about_licenses_attributions),

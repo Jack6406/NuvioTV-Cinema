@@ -311,6 +311,7 @@ fun MonochromeStreamBadgesRow(
     badges: List<StreamBadge>,
     fallbackLabels: List<String> = emptyList(),
     centered: Boolean = false,
+    showUncachedTorBox: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val imageBadges = remember(badges) { badges.filter { it.imageURL.isNotBlank() } }
@@ -318,7 +319,7 @@ fun MonochromeStreamBadgesRow(
         badges.filter { it.imageURL.isBlank() && it.name.isNotBlank() && it.tagStyle == StreamBadge.STYLE_LABEL }
     }
     val hasCustomBadges = imageBadges.isNotEmpty() || labelBadges.isNotEmpty()
-    if (!hasCustomBadges && fallbackLabels.isEmpty()) return
+    if (!hasCustomBadges && fallbackLabels.isEmpty() && !showUncachedTorBox) return
 
     Row(
         modifier = modifier,
@@ -330,10 +331,10 @@ fun MonochromeStreamBadgesRow(
     ) {
         if (hasCustomBadges) {
             labelBadges.forEach { badge ->
-                StreamLabelBadgeChip(badge = badge, monochrome = true)
+                StreamLabelBadgeChip(badge = badge, monochrome = false)
             }
             imageBadges.forEach { badge ->
-                StreamImportedBadgeChip(badge = badge, monochrome = true)
+                StreamImportedBadgeChip(badge = badge, monochrome = false)
             }
         } else {
             fallbackLabels.forEach { label ->
@@ -355,5 +356,28 @@ fun MonochromeStreamBadgesRow(
                 }
             }
         }
+        if (showUncachedTorBox) {
+            UncachedTorBoxBadge()
+        }
+    }
+}
+
+@Composable
+fun UncachedTorBoxBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .height(20.dp)
+            .clip(BadgeChipShape)
+            .background(Color(0x38F59E0B), BadgeChipShape)
+            .border(0.75.dp, Color(0x99FBBF24), BadgeChipShape)
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Uncached · TorBox",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFFDE68A),
+            maxLines = 1
+        )
     }
 }

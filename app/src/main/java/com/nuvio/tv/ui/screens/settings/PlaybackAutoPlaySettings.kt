@@ -108,6 +108,7 @@ internal fun PlaybackStreamSelectionSection(
     val maxFupGb by JioStbPreferences.maxAutoPlayFileSizeGb.collectAsStateWithLifecycle()
     val deadLinkAutoSkip by JioStbPreferences.deadLinkAutoSkipEnabled.collectAsStateWithLifecycle()
     val fastPlaybackStart by JioStbPreferences.fastPlaybackStartEnabled.collectAsStateWithLifecycle()
+    val fupUsage by com.nuvio.tv.core.player.FupUsageTracker.usage.collectAsStateWithLifecycle()
 
     SettingsActionRow(
         title = "Stream Brain Profile",
@@ -135,6 +136,25 @@ internal fun PlaybackStreamSelectionSection(
         subtitle = "Blacklist failed or stalled stream links for the rest of the session",
         checked = deadLinkAutoSkip,
         onToggle = { JioStbPreferences.setDeadLinkAutoSkipEnabled(settingsContext, !deadLinkAutoSkip) }
+    )
+
+    SettingsActionRow(
+        title = "Airtel Monthly FUP Usage",
+        subtitle = "Auto-resets every month (${fupUsage.monthKey.ifBlank { "current" }}) · Click to reset counter",
+        value = fupUsage.formatSummary(),
+        onClick = { com.nuvio.tv.core.player.FupUsageTracker.resetMonth(settingsContext) }
+    )
+
+    SettingsToggleRow(
+        title = "Auto Data-Saver at 80% FUP",
+        subtitle = "Automatically switch Stream Brain to Data Saver 4K (<= 25 GB) past 80% of 3.3 TB",
+        checked = fupUsage.autoDataSaverEnabled,
+        onToggle = {
+            com.nuvio.tv.core.player.FupUsageTracker.setAutoDataSaverEnabled(
+                settingsContext,
+                !fupUsage.autoDataSaverEnabled
+            )
+        }
     )
 
     if (settings.streamAutoPlayMode == StreamAutoPlayMode.REGEX_MATCH) {

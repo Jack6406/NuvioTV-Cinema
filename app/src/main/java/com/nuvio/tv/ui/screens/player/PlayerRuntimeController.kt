@@ -579,6 +579,35 @@ class PlayerRuntimeController(
     internal var apiSkipIntervals: List<SkipInterval> = emptyList()
     internal var fileSkipEvidence: com.nuvio.tv.core.player.seekpreview.FileSkipEvidence.Evidence? = null
     internal var pictureCreditsInterval: SkipInterval? = null
+    internal var sharedSeekThumbnailEngine: com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine? = null
+    private var sharedSeekEngineUrl: String? = null
+    @Volatile internal var isUserActivelyScrubbing: Boolean = false
+
+    internal fun getOrCreateSharedSeekEngine(
+        url: String,
+        headers: Map<String, String>
+    ): com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine {
+        val existing = sharedSeekThumbnailEngine
+        if (existing != null && sharedSeekEngineUrl == url) return existing
+        runCatching { existing?.close() }
+        val resolvedHeaders = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, headers)
+        val ua = PlayerPlaybackNetworking.effectiveUserAgent(resolvedHeaders)
+        val cacheDir = java.io.File(context.cacheDir, "seek_thumbnails")
+        return com.nuvio.tv.core.player.seekpreview.SeekThumbnailEngine(
+            userAgent = ua,
+            diskDir = cacheDir,
+            clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
+        ).also {
+            sharedSeekThumbnailEngine = it
+            sharedSeekEngineUrl = url
+        }
+    }
+
+    internal fun releaseSharedSeekEngine() {
+        runCatching { sharedSeekThumbnailEngine?.close() }
+        sharedSeekThumbnailEngine = null
+        sharedSeekEngineUrl = null
+    }
     internal var skipFitStreamUrl: String? = null
     internal var skipFitJob: Job? = null
     internal var skipDetectionChapters: List<PlayerChapter> = emptyList()
@@ -922,6 +951,9 @@ class PlayerRuntimeController(
         stopServerPlayback()
         cancelStreamFallback()
         com.nuvio.tv.core.usenet.UsenetSidecar.peek()?.release(currentStreamUrl)
+        releaseSharedSeekEngine()
+        runCatching { PlayerMemoryReporter.stopSampling(context) }
+        runCatching { com.nuvio.tv.core.player.FupUsageTracker.sample(context) }
         releasePlayer()
         stopTorrentStream()
         torrentService.shutdown()

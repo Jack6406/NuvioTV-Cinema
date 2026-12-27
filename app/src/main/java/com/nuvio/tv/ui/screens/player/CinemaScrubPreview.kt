@@ -59,23 +59,10 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
     var localFrame by remember(url) { mutableStateOf<Bitmap?>(null) }
     val canDecode = !protected && url.isNotBlank()
 
-    // Echo SeekThumbnailEngine: reads MKV/MP4/HLS/DASH seek index over HTTP Range requests
-    // and decodes single keyframes without spinning up a competing second ExoPlayer.
-    val echoEngine = remember(context) {
-        val headers = PlayerPlaybackNetworking.resolvePlaybackHeadersForUrl(url, viewModel.getCurrentHeaders())
-        val ua = PlayerPlaybackNetworking.effectiveUserAgent(headers)
-        val cacheDir = File(context.cacheDir, "seek_thumbnails")
-        SeekThumbnailEngine(
-            userAgent = ua,
-            diskDir = cacheDir,
-            clientFactory = { PlayerPlaybackNetworking.playbackHttpClient }
-        )
-    }
-
-    DisposableEffect(echoEngine) {
-        onDispose {
-            runCatching { echoEngine.close() }
-        }
+    // Shared Echo SeekThumbnailEngine owned by PlayerRuntimeController so scrub preview
+    // and background CreditsDetector never duplicate MediaCodec slots or MKV index reads.
+    val echoEngine = remember(url) {
+        controller.getOrCreateSharedSeekEngine(url, viewModel.getCurrentHeaders())
     }
 
     // Point Echo engine at the active stream only after loading finishes so it never competes with playback init.
@@ -110,6 +97,7 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
 
     // Warm nearby keyframes when controls become visible; request exact target while scrubbing.
     LaunchedEffect(echoEngine, visible, pending, remote, canDecode) {
+        controller.isUserActivelyScrubbing = visible && pending
         if (!remote || !canDecode) return@LaunchedEffect
         if (!visible) {
             echoEngine.stopScrubbing()
@@ -136,30 +124,37 @@ internal fun CinemaScrubPreview(viewModel: PlayerViewModel, position: Long, prog
 
     val echoThumbnail by echoEngine.thumbnail.collectAsState()
 
-    // Follow the actual playback surface after release when paused/settled (local & remote fallback).
-    LaunchedEffect(url, pending, player.isBuffering, protected, visible) {
+    // Fallback surface capture: only run for local streams or paused fallback when Echo has no frame yet,
+    // avoiding 12.5 FPS PixelCopy overhead while controls are open during active 4K playback.
+    LaunchedEffect(url, pending, player.isBuffering, protected, visible, remote, player.isPlaying) {
         if (!visible || pending || protected || player.isBuffering) return@LaunchedEffect
+        if (remote && (player.isPlaying || echoThumbnail != null)) return@LaunchedEffect
         val handler = Handler(Looper.getMainLooper())
         var spare: Bitmap? = null
-        while (isActive) {
-            delay(80)
-            val actual = controller.currentPlaybackPositionMs() ?: continue
-            if (kotlin.math.abs(actual - target.value) > 2000L) continue
-            val surface = (controller.mpvView ?: controller.exoPlayerView?.videoSurfaceView) as? SurfaceView
-                ?: return@LaunchedEffect
-            if (!surface.holder.surface.isValid) continue
-            val output = spare ?: Bitmap.createBitmap(400, 225, Bitmap.Config.ARGB_8888)
-            val copied = CompletableDeferred<Boolean>()
-            try {
-                PixelCopy.request(surface, output, { copied.complete(it == PixelCopy.SUCCESS) }, handler)
-            } catch (_: IllegalArgumentException) {
-                continue
+        try {
+            while (isActive) {
+                delay(if (remote) 250 else 120)
+                if (remote && echoThumbnail != null) break
+                val actual = controller.currentPlaybackPositionMs() ?: continue
+                if (kotlin.math.abs(actual - target.value) > 2000L) continue
+                val surface = (controller.mpvView ?: controller.exoPlayerView?.videoSurfaceView) as? SurfaceView
+                    ?: return@LaunchedEffect
+                if (!surface.holder.surface.isValid) continue
+                val output = spare ?: Bitmap.createBitmap(320, 180, Bitmap.Config.RGB_565)
+                val copied = CompletableDeferred<Boolean>()
+                try {
+                    PixelCopy.request(surface, output, { copied.complete(it == PixelCopy.SUCCESS) }, handler)
+                } catch (_: IllegalArgumentException) {
+                    continue
+                }
+                if (copied.await()) {
+                    spare = localFrame
+                    localFrame = output
+                    if (!player.isPlaying) break
+                } else spare = output
             }
-            if (copied.await()) {
-                spare = localFrame
-                localFrame = output
-                if (!player.isPlaying) break
-            } else spare = output
+        } finally {
+            runCatching { spare?.recycle() }
         }
     }
 

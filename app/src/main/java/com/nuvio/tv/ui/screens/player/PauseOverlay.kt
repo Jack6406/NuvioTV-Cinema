@@ -47,6 +47,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.domain.model.MetaCastMember
@@ -170,6 +171,7 @@ fun PauseOverlay(
                         model = ImageRequest.Builder(pauseCtx)
                             .data(targetUrl)
                             .size(1280, 720)
+                            .allowRgb565(true)
                             .crossfade(true)
                             .build(),
                         contentDescription = null,
@@ -507,6 +509,8 @@ private fun CastDetailView(
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(member.photo)
+                        .size(320, 480)
+                        .allowRgb565(true)
                         .crossfade(true)
                         .build(),
                     contentDescription = member.name,

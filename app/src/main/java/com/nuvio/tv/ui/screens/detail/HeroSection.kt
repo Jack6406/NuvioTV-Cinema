@@ -425,6 +425,7 @@ fun HeroContentSection(
                         // Auto-fade winning prefetched stream badges (below ratings, above description)
                         val prefetchedCustomBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningStreamBadgesByVideoId.collectAsState()
                         val prefetchedFallbackBadgesMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningBadgesByVideoId.collectAsState()
+                        val prefetchedUncachedMap by com.nuvio.tv.core.streams.StreamPrefetcher.winningUncachedTorBoxByVideoId.collectAsState()
                         val badgeLookupKeys = remember(meta.id, meta.imdbId, nextToWatch?.nextVideoId, nextEpisode?.id) {
                             listOfNotNull(
                                 nextToWatch?.nextVideoId,
@@ -443,8 +444,11 @@ fun HeroContentSection(
                                 prefetchedFallbackBadgesMap[key]?.takeIf { it.isNotEmpty() }
                             }.orEmpty()
                         }
+                        val winningUncachedTorBox = remember(prefetchedUncachedMap, badgeLookupKeys) {
+                            badgeLookupKeys.firstNotNullOfOrNull { key -> prefetchedUncachedMap[key] } == true
+                        }
                         AnimatedVisibility(
-                            visible = winningCustomBadges.isNotEmpty() || winningFallbackBadges.isNotEmpty(),
+                            visible = winningCustomBadges.isNotEmpty() || winningFallbackBadges.isNotEmpty() || winningUncachedTorBox,
                             enter = fadeIn(tween(380)),
                             exit = fadeOut(tween(200))
                         ) {
@@ -452,6 +456,7 @@ fun HeroContentSection(
                                 badges = winningCustomBadges,
                                 fallbackLabels = winningFallbackBadges,
                                 centered = false,
+                                showUncachedTorBox = winningUncachedTorBox,
                                 modifier = Modifier.padding(bottom = 10.dp)
                             )
                         }
