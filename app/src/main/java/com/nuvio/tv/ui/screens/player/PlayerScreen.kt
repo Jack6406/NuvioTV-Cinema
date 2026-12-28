@@ -1515,7 +1515,24 @@ fun PlayerScreen(
         )
 
         val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
-        if (visualEnhancerMode != com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL && uiState.error == null) {
+        val autoSdrDimmerEnabled by com.nuvio.tv.core.player.JioStbPreferences.autoSdrDimmerEnabled.collectAsState()
+        val isActiveStreamHdr = remember(uiState.currentStreamName, uiState.currentStreamDescription, viewModel.exoPlayer?.videoFormat) {
+            resolveEffectiveHdrLabel(
+                viewModel = viewModel,
+                streamTitle = uiState.currentStreamName,
+                streamDescription = uiState.currentStreamDescription
+            ) != "SDR"
+        }
+        val effectiveEnhancerMode = if (
+            autoSdrDimmerEnabled &&
+            !isActiveStreamHdr &&
+            visualEnhancerMode == com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL
+        ) {
+            com.nuvio.tv.core.player.VisualEnhancerMode.SDR_DIMMER
+        } else {
+            visualEnhancerMode
+        }
+        if (effectiveEnhancerMode != com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL && uiState.error == null) {
             androidx.compose.foundation.Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1526,7 +1543,7 @@ fun PlayerScreen(
                 val h = size.height
                 val center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.5f)
                 val maxRadius = size.maxDimension * 0.76f
-                when (visualEnhancerMode) {
+                when (effectiveEnhancerMode) {
                     com.nuvio.tv.core.player.VisualEnhancerMode.ORIGINAL -> Unit
                     com.nuvio.tv.core.player.VisualEnhancerMode.VIVID -> {
                         drawRect(
@@ -1581,6 +1598,10 @@ fun PlayerScreen(
                             color = Color(0xFFE8F4FF).copy(alpha = 0.04f),
                             blendMode = androidx.compose.ui.graphics.BlendMode.Screen
                         )
+                    }
+                    com.nuvio.tv.core.player.VisualEnhancerMode.SDR_DIMMER -> {
+                        // ~20% brightness reduction for comfortable SDR viewing on boosted HDR projectors
+                        drawRect(color = Color.Black.copy(alpha = 0.22f))
                     }
                 }
             }

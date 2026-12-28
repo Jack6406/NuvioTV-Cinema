@@ -717,12 +717,28 @@ class StreamScreenViewModel @Inject constructor(
                         preferBingeGroupInSelection = persistedBingeGroup != null
                     )
                 }
+                if (allStreams.isNotEmpty()) {
+                    com.nuvio.tv.core.streams.MeteorCacheHistory.recordAll(
+                        streams = allStreams,
+                        isUncached = {
+                            it.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.NOT_CACHED ||
+                                com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(it)
+                        },
+                        isKnownCached = {
+                            it.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.CACHED
+                        }
+                    )
+                }
                 if (selectedAutoPlayStream != null) {
                     playbackConnectionPrewarmer.prewarm(
                         url = selectedAutoPlayStream.getStreamUrl(),
                         headers = selectedAutoPlayStream.behaviorHints?.proxyHeaders?.request
                     )
                     resolvedAutoPlayTarget = true
+                } else if (isAllLoaded && !resolvedAutoPlayTarget && _uiState.value.autoPlayStream == null && _uiState.value.autoPlayPlaybackInfo == null && streamResolutionJob?.isActive != true) {
+                    // No cached playable stream found: stop auto-play and open Sources list.
+                    directAutoPlayFlowEnabledForSession = false
+                    autoPlayHandledForSession = true
                 }
 
                 val currentFilter = _uiState.value.selectedAddonFilter?.takeIf { it in availableAddons }

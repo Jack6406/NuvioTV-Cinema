@@ -1612,6 +1612,11 @@ private fun PlaybackNavHost(
                 onBackPress = { navController.popBackStack() }
             )
         }
+        composable(Screen.ProjectorCalibration.route) {
+            com.nuvio.tv.ui.screens.settings.ProjectorCalibrationScreen(
+                onBackPress = { navController.popBackStack() }
+            )
+        }
 
         if (AppFeaturePolicy.supportNuvioEnabled) {
             composable(Screen.SupportersContributors.route) {

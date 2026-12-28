@@ -21,12 +21,21 @@ object FastStreamRacer {
         timeoutMs: Long = 2_200L
     ): Stream? {
         if (candidates.isEmpty()) return null
-        val directHttpCandidates = candidates
+        val cachedCandidates = candidates.filter { stream ->
+            stream.debridCacheStatus?.state != com.nuvio.tv.domain.model.StreamDebridCacheState.NOT_CACHED &&
+                stream.debridCacheStatus?.state != com.nuvio.tv.domain.model.StreamDebridCacheState.CHECKING &&
+                stream.debridCacheStatus?.state != com.nuvio.tv.domain.model.StreamDebridCacheState.UNKNOWN &&
+                MeteorCacheHistory.lookup(stream) != false &&
+                !StreamPrefetcher.isUncachedTorBoxStream(stream)
+        }
+        if (cachedCandidates.isEmpty()) return null
+
+        val directHttpCandidates = cachedCandidates
             .filter { !it.getStreamUrl().isNullOrBlank() && it.getStreamUrl()!!.startsWith("http", ignoreCase = true) }
             .take(maxConcurrent)
 
         if (directHttpCandidates.size <= 1) {
-            return candidates.firstOrNull()
+            return cachedCandidates.firstOrNull()
         }
 
         val winner = withTimeoutOrNull(timeoutMs) {
@@ -45,7 +54,7 @@ object FastStreamRacer {
                 won
             }
         }
-        return winner ?: candidates.firstOrNull()
+        return winner ?: cachedCandidates.firstOrNull()
     }
 
     private suspend fun probeUrlAlive(urlStr: String, timeoutMs: Int): Boolean = withContext(Dispatchers.IO) {

@@ -299,6 +299,11 @@ class StreamPrefetcher @Inject constructor(
                                     .getOrElse { best.badges }
                                 publishWinningBadges(videoId, best, customBadges)
                                 prewarmedUrl = bestUrl
+                                MeteorCacheHistory.recordAll(
+                                    streams = streams,
+                                    isUncached = { isUncachedTorBoxStream(it) },
+                                    isKnownCached = { !isUncachedTorBoxStream(it) && TrashGuidesRanker.isCachedOrDirect(it) }
+                                )
                                 // Only prewarm cached/direct streams so we don't trigger uncached TorBox handlers early.
                                 if (!isUncachedTorBoxStream(best) && TrashGuidesRanker.isCachedOrDirect(best)) {
                                     playbackConnectionPrewarmer.prewarm(

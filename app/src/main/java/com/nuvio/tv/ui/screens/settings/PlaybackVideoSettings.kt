@@ -176,6 +176,8 @@ internal fun PlaybackVideoSection(
     val visualEnhancerMode by com.nuvio.tv.core.player.JioStbPreferences.visualEnhancerMode.collectAsState()
     val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
     val minimalStatsPillEnabled by com.nuvio.tv.core.player.JioStbPreferences.minimalStatsPillEnabled.collectAsState()
+    val autoSdrDimmerEnabled by com.nuvio.tv.core.player.JioStbPreferences.autoSdrDimmerEnabled.collectAsState()
+    val startupWarmupBudgetEnabled by com.nuvio.tv.core.player.JioStbPreferences.startupWarmupBudgetEnabled.collectAsState()
 
     SettingsSectionLabel(text = "Projector & Picture (XGIMI Elfin Flip)")
     SettingsActionRow(
@@ -193,12 +195,44 @@ internal fun PlaybackVideoSection(
         enabled = enabled
     )
     SettingsToggleRow(
+        title = "Auto SDR Dimmer",
+        subtitle = "Automatically apply the SDR Dimmer profile (~20% darker) when playing SDR content",
+        checked = autoSdrDimmerEnabled,
+        onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setAutoSdrDimmerEnabled(context, !autoSdrDimmerEnabled) },
+        enabled = enabled
+    )
+    SettingsToggleRow(
         title = "Minimal Stats Pill",
         subtitle = "Compact 1-line playback HUD (4K · HDR10 · Codec · Bitrate · Buffer · Drops)",
         checked = minimalStatsPillEnabled,
         onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setMinimalStatsPillEnabled(context, !minimalStatsPillEnabled) },
         enabled = enabled
     )
+    SettingsToggleRow(
+        title = "Startup Warm-Up Budget",
+        subtitle = "Delay non-essential startup tasks by 6s so Home renders immediately on 2 GB Jio STB",
+        checked = startupWarmupBudgetEnabled,
+        onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setStartupWarmupBudgetEnabled(context, !startupWarmupBudgetEnabled) },
+        enabled = enabled
+    )
+    var showCalibrationPatterns by remember { androidx.compose.runtime.mutableStateOf(false) }
+    SettingsActionRow(
+        title = "Projector Calibration Patterns",
+        subtitle = "Focus/keystone grid & HDR black-level/white clipping bars for XGIMI Elfin Flip",
+        enabled = enabled,
+        onClick = { showCalibrationPatterns = true }
+    )
+    if (showCalibrationPatterns) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showCalibrationPatterns = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true
+            )
+        ) {
+            ProjectorCalibrationScreen(onBackPress = { showCalibrationPatterns = false })
+        }
+    }
 }
 
 @Composable

@@ -160,6 +160,7 @@ sealed class Screen(val route: String) {
     data object PlaybackSettings : Screen("playback_settings")
     data object About : Screen("about")
     data object SpeedTest : Screen("speed_test")
+    data object ProjectorCalibration : Screen("projector_calibration")
     data object SupportersContributors : Screen("supporters_contributors")
     data object LicensesAttributions : Screen("licenses_attributions")
     data object AddonManager : Screen("addon_manager")

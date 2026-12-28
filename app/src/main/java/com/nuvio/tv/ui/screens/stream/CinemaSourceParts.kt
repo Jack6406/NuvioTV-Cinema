@@ -300,6 +300,18 @@ internal fun SourceRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            val isUncachedLink = source.stream.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.NOT_CACHED ||
+                com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(source.stream)
+            val isCachedLink = !isUncachedLink && (
+                source.stream.debridCacheStatus?.state == com.nuvio.tv.domain.model.StreamDebridCacheState.CACHED ||
+                    com.nuvio.tv.core.streams.MeteorCacheHistory.lookup(source.stream) == true ||
+                    com.nuvio.tv.core.streams.TrashGuidesRanker.isCachedOrDirect(source.stream)
+                )
+            if (isUncachedLink) {
+                SourceCacheBadge(label = "Uncached", cached = false)
+            } else if (isCachedLink) {
+                SourceCacheBadge(label = "Cached", cached = true)
+            }
             source.picture.forEach { SourceBadge(it, ink) }
             if ("Atmos" in source.sound) SourceBadge("Atmos", ink)
             Text(
@@ -324,6 +336,24 @@ private fun SourceBadge(text: String, ink: Color) {
         modifier = Modifier
             .padding(start = 5.dp)
             .border(0.75.dp, ink.copy(alpha = 0.45f), BadgeShape)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
+}
+
+@Composable
+private fun SourceCacheBadge(label: String, cached: Boolean) {
+    val bg = if (cached) Color(0x2E10B981) else Color(0x38F59E0B)
+    val border = if (cached) Color(0x9934D399) else Color(0x99FBBF24)
+    val fg = if (cached) Color(0xFFA7F3D0) else Color(0xFFFDE68A)
+    Text(
+        text = label,
+        style = SourceText.Badge,
+        color = fg,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = 5.dp)
+            .background(bg, BadgeShape)
+            .border(0.75.dp, border, BadgeShape)
             .padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }

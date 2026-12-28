@@ -381,3 +381,27 @@ fun UncachedTorBoxBadge(modifier: Modifier = Modifier) {
         )
     }
 }
+
+
+@Composable
+fun CachedStreamBadge(
+    label: String = "Cached",
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(20.dp)
+            .clip(BadgeChipShape)
+            .background(Color(0x2E10B981), BadgeChipShape)
+            .border(0.75.dp, Color(0x9934D399), BadgeChipShape)
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFA7F3D0),
+            maxLines = 1
+        )
+    }
+}

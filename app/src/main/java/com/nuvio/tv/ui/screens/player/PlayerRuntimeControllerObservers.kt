@@ -987,6 +987,31 @@ internal fun PlayerRuntimeController.maybeScheduleStallWatchdog() {
     val player = _exoPlayer ?: return
     if (player.playbackState != Player.STATE_BUFFERING) return
 
+    if (player.currentPosition > 10_000L && rebufferStepDownTracker.recordStall()) {
+        val currentSize = currentVideoSize ?: Long.MAX_VALUE
+        val currentUrl = currentStreamUrl
+        val lowerCached = _uiState.value.sourceAllStreams
+            .asSequence()
+            .filter { s ->
+                val url = s.getStreamUrl()
+                !url.isNullOrBlank() &&
+                    url != currentUrl &&
+                    s.debridCacheStatus?.state != com.nuvio.tv.domain.model.StreamDebridCacheState.NOT_CACHED &&
+                    !com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(s)
+            }
+            .filter { (it.behaviorHints?.videoSize ?: Long.MAX_VALUE) < currentSize }
+            .maxByOrNull { it.behaviorHints?.videoSize ?: 0L }
+        if (lowerCached != null) {
+            android.util.Log.i(PlayerRuntimeController.TAG, "REBUFFER_STEPDOWN: 5 stalls in 30m -> switching to smaller cached stream")
+            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                runCatching {
+                    switchToSourceStream(lowerCached)
+                }
+            }
+            return
+        }
+    }
+
     stallWatchdogJob = scope.launch {
         var lastBufferedPosition = player.bufferedPosition
         var lastAdvanceAtMs = System.currentTimeMillis()

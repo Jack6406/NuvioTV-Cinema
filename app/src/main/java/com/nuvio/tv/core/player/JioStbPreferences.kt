@@ -55,13 +55,19 @@ enum class VisualEnhancerMode(val id: String, val label: String, val description
         id = "sharp",
         label = "Sharp",
         description = "Crisp cool-balanced micro-contrast & clarity"
+    ),
+    SDR_DIMMER(
+        id = "sdr_dimmer",
+        label = "SDR Dimmer",
+        description = "Soft ~20% brightness reduction for comfortable SDR viewing on boosted HDR projectors"
     );
 
     fun next(): VisualEnhancerMode = when (this) {
         ORIGINAL -> VIVID
         VIVID -> CINEMA
         CINEMA -> SHARP
-        SHARP -> ORIGINAL
+        SHARP -> SDR_DIMMER
+        SDR_DIMMER -> ORIGINAL
     }
 
     companion object {
@@ -89,6 +95,8 @@ object JioStbPreferences {
     private const val KEY_MINIMAL_STATS_PILL = "minimal_stats_pill_enabled"
     private const val KEY_PROJECTOR_COLOR_CALM = "projector_color_calm_enabled"
     private const val KEY_CUSTOM_BACKDROPS = "custom_detail_backdrops_json"
+    private const val KEY_AUTO_SDR_DIMMER = "auto_sdr_dimmer_enabled"
+    private const val KEY_STARTUP_WARMUP_BUDGET = "startup_warmup_budget_enabled"
 
     /** Allowed FUP Guard presets in GB (0 = No Limit). */
     val FUP_CAP_OPTIONS_GB: List<Int> = listOf(0, 35, 25, 15)
@@ -123,6 +131,12 @@ object JioStbPreferences {
     private val _projectorColorCalmEnabled = MutableStateFlow(false)
     val projectorColorCalmEnabled: StateFlow<Boolean> = _projectorColorCalmEnabled.asStateFlow()
 
+    private val _autoSdrDimmerEnabled = MutableStateFlow(false)
+    val autoSdrDimmerEnabled: StateFlow<Boolean> = _autoSdrDimmerEnabled.asStateFlow()
+
+    private val _startupWarmupBudgetEnabled = MutableStateFlow(true)
+    val startupWarmupBudgetEnabled: StateFlow<Boolean> = _startupWarmupBudgetEnabled.asStateFlow()
+
     /** Direct session toggle for the Minimal Stats Pill / HUD (bypasses hidden Network/Advanced gate). */
     private val _statsHudActive = MutableStateFlow(false)
     val statsHudActive: StateFlow<Boolean> = _statsHudActive.asStateFlow()
@@ -146,6 +160,8 @@ object JioStbPreferences {
         _darkSceneLiftEnabled.value = prefs.getBoolean(KEY_DARK_SCENE_LIFT, false)
         _minimalStatsPillEnabled.value = prefs.getBoolean(KEY_MINIMAL_STATS_PILL, true)
         _projectorColorCalmEnabled.value = prefs.getBoolean(KEY_PROJECTOR_COLOR_CALM, false)
+        _autoSdrDimmerEnabled.value = prefs.getBoolean(KEY_AUTO_SDR_DIMMER, false)
+        _startupWarmupBudgetEnabled.value = prefs.getBoolean(KEY_STARTUP_WARMUP_BUDGET, true)
         val rawBackdrops = prefs.getString(KEY_CUSTOM_BACKDROPS, null)
         if (!rawBackdrops.isNullOrBlank()) {
             runCatching {
@@ -261,6 +277,24 @@ object JioStbPreferences {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_MINIMAL_STATS_PILL, enabled)
+            .apply()
+    }
+
+    fun setAutoSdrDimmerEnabled(context: Context, enabled: Boolean) {
+        _autoSdrDimmerEnabled.value = enabled
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_SDR_DIMMER, enabled)
+            .apply()
+    }
+
+    fun setStartupWarmupBudgetEnabled(context: Context, enabled: Boolean) {
+        _startupWarmupBudgetEnabled.value = enabled
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_STARTUP_WARMUP_BUDGET, enabled)
             .apply()
     }
 

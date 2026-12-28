@@ -186,11 +186,12 @@ internal fun PlayerDebugStatsOverlay(
             vFmt?.sampleMimeType?.contains("dolby-vision", ignoreCase = true) == true -> "DV"
             else -> vFmt?.codecs?.take(6)?.uppercase(Locale.US) ?: "VID"
         }
-        val hdrLabel = when (vFmt?.colorInfo?.colorTransfer) {
-            androidx.media3.common.C.COLOR_TRANSFER_ST2084 -> "HDR10"
-            androidx.media3.common.C.COLOR_TRANSFER_HLG -> "HLG"
-            else -> "SDR"
-        }
+        val uiSnap = viewModel.uiState.value
+        val hdrLabel = resolveEffectiveHdrLabel(
+            viewModel = viewModel,
+            streamTitle = uiSnap.currentStreamName,
+            streamDescription = uiSnap.currentStreamDescription
+        )
         val bitrateStr = stats.firstOrNull {
             it.label.contains("bitrate", ignoreCase = true) ||
                 it.label.contains("net", ignoreCase = true) ||
@@ -645,4 +646,40 @@ private class DebugStatsSampler(context: Context) {
         // taking a line; the warmup placeholder is left alone so no row appears a second later.
         const val UNAVAILABLE = "n/a"
     }
+}
+
+
+private val RX_DV_META = Regex("""(?i)\b(dolby\s*vision|dovi|dv)\b""")
+private val RX_HDR10_PLUS_META = Regex("""(?i)hdr10\+""")
+private val RX_HDR_META = Regex("""(?i)\b(hdr10|hdr|hlg)\b""")
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun resolveEffectiveHdrLabel(
+    viewModel: PlayerViewModel,
+    streamTitle: String? = null,
+    streamDescription: String? = null
+): String {
+    val vFmt = runCatching { viewModel.exoPlayer?.videoFormat }.getOrNull()
+    val mime = vFmt?.sampleMimeType.orEmpty()
+    val codecs = vFmt?.codecs.orEmpty().lowercase(Locale.US)
+    if (mime.contains("dolby-vision", ignoreCase = true) ||
+        codecs.startsWith("dvhe") || codecs.startsWith("dvh1") ||
+        codecs.startsWith("dvav") || codecs.startsWith("dva1")
+    ) {
+        return "DV"
+    }
+    when (vFmt?.colorInfo?.colorTransfer) {
+        androidx.media3.common.C.COLOR_TRANSFER_ST2084 -> return "HDR10"
+        androidx.media3.common.C.COLOR_TRANSFER_HLG -> return "HLG"
+    }
+    if (vFmt?.colorInfo?.hdrStaticInfo != null) {
+        return "HDR10"
+    }
+    val metaText = listOfNotNull(streamTitle, streamDescription).joinToString(" ")
+    if (metaText.isNotBlank()) {
+        if (RX_DV_META.containsMatchIn(metaText)) return "DV"
+        if (RX_HDR10_PLUS_META.containsMatchIn(metaText)) return "HDR10+"
+        if (RX_HDR_META.containsMatchIn(metaText)) return "HDR"
+    }
+    return "SDR"
 }

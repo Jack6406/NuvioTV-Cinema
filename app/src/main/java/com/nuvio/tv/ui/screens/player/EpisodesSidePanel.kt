@@ -971,12 +971,42 @@ private fun EpisodeItem(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (formattedDate != null) {
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (cinema && isFocused) CinemaTokens.TextOnLight.copy(alpha = 0.64f) else NuvioTheme.extendedColors.textTertiary
-                    )
+                val epRating = episode.rating?.takeIf { it > 0.0 }
+                if (formattedDate != null || epRating != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (formattedDate != null) {
+                            Text(
+                                text = formattedDate,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (cinema && isFocused) CinemaTokens.TextOnLight.copy(alpha = 0.64f) else NuvioTheme.extendedColors.textTertiary
+                            )
+                        }
+                        if (epRating != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(com.nuvio.tv.R.raw.imdb_logo_2016)
+                                        .decoderFactory(coil3.svg.SvgDecoder.Factory())
+                                        .crossfade(false)
+                                        .build(),
+                                    contentDescription = "IMDb",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.height(11.dp)
+                                )
+                                Text(
+                                    text = String.format(java.util.Locale.US, "%.1f", epRating),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (cinema && isFocused) CinemaTokens.TextOnLight.copy(alpha = 0.85f) else Color(0xFFF5C518)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 episode.overview?.takeIf { it.isNotBlank() }?.let {

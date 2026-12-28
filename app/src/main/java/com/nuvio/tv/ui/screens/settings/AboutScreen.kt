@@ -190,11 +190,47 @@ fun AboutSettingsContent(
                                 )
                             }
 
+                            var cacheInfo by remember { mutableStateOf(com.nuvio.tv.core.runtime.CacheStorageManager.inspect(context)) }
+                            var recentCrashes by remember { mutableStateOf(com.nuvio.tv.core.diagnostics.CrashBreadcrumbStore.getRecent(context)) }
+                            var autoTrimEnabled by remember { mutableStateOf(com.nuvio.tv.core.runtime.CacheStorageManager.isWeeklyAutoTrimEnabled(context)) }
+
                             SettingsActionRow(
                                 title = "Speed Test & Diagnostics",
                                 subtitle = "Test Cloudflare Mbps, TorBox ping, addon latency, 2 GB RAM & Airtel FUP",
                                 trailingIcon = CinemaGlyphs.ChevronRight,
                                 onClick = onNavigateToSpeedTest
+                            )
+
+                            SettingsActionRow(
+                                title = "Disk Cache Cleaner (${cacheInfo.formatTotal()})",
+                                subtitle = "${cacheInfo.formatSummary()} · Click to clean stale cache",
+                                onClick = {
+                                    cacheInfo = com.nuvio.tv.core.runtime.CacheStorageManager.cleanStaleCache(context)
+                                }
+                            )
+
+                            SettingsToggleRow(
+                                title = "Weekly Cache Auto-Trim",
+                                subtitle = "Automatically clear stale caches over 120 MB once a week",
+                                checked = autoTrimEnabled,
+                                onToggle = {
+                                    val next = !autoTrimEnabled
+                                    autoTrimEnabled = next
+                                    com.nuvio.tv.core.runtime.CacheStorageManager.setWeeklyAutoTrimEnabled(context, next)
+                                }
+                            )
+
+                            SettingsActionRow(
+                                title = "Crash / ANR Breadcrumbs (${recentCrashes.size}/3)",
+                                subtitle = recentCrashes.firstOrNull()?.let {
+                                    "${it.timestampLabel} · ${it.screen} · ${it.availRamMb} MB free · ${it.summary}"
+                                } ?: "No recent crashes recorded · Click to clear/refresh",
+                                onClick = {
+                                    if (recentCrashes.isNotEmpty()) {
+                                        com.nuvio.tv.core.diagnostics.CrashBreadcrumbStore.clear(context)
+                                    }
+                                    recentCrashes = com.nuvio.tv.core.diagnostics.CrashBreadcrumbStore.getRecent(context)
+                                }
                             )
 
                             SettingsActionRow(

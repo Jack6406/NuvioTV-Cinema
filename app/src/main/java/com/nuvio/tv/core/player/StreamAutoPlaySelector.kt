@@ -53,15 +53,22 @@ object StreamAutoPlaySelector {
         // except nuvio:// links, which open a page inside Nuvio.
         if (stream.isExternal()) return stream.externalUrl?.startsWith("nuvio://", ignoreCase = true) == true
         if (stream.serverTarget != null) return true
-        // Streams with a direct URL are always playable regardless of debrid cache status.
-        if (stream.getStreamUrl() != null) return true
+        // Never auto-play explicitly uncached or still-checking debrid streams, even if a direct
+        // HTTP URL is present (Meteor/TorBox return direct URLs for uncached downloads).
         when (stream.debridCacheStatus?.state) {
             StreamDebridCacheState.CHECKING,
             StreamDebridCacheState.NOT_CACHED,
             StreamDebridCacheState.UNKNOWN -> return false
-            StreamDebridCacheState.CACHED,
+            StreamDebridCacheState.CACHED -> return true
             null -> Unit
         }
+        val historyCached = com.nuvio.tv.core.streams.MeteorCacheHistory.lookup(stream)
+        if (historyCached == false) return false
+        if (com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxStream(stream)) {
+            com.nuvio.tv.core.streams.MeteorCacheHistory.record(stream, cached = false)
+            return false
+        }
+        if (stream.getStreamUrl() != null) return true
         return stream.isTorrent() ||
             stream.isDirectDebrid() ||
             stream.isUsenet() ||

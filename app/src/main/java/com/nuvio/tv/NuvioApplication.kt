@@ -115,15 +115,31 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         MemoryBudget.init(this)
         com.nuvio.tv.core.runtime.DeviceMemoryTier.init(this)
         com.nuvio.tv.core.player.JioStbPreferences.ensureLoaded(this)
+        com.nuvio.tv.core.streams.MeteorCacheHistory.init(this)
+        com.nuvio.tv.core.diagnostics.CrashBreadcrumbStore.install(this)
         com.nuvio.tv.core.player.FupUsageTracker.init(this)
         super.onCreate()
         registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity is MainActivity) {
-                    appStartupScope.launch { homeCatalogPrefetcher.get().startIfNeeded() }
-                    appStartupScope.launch { streamPrefetcher.get().warmStartupHosts() }
-                    appStartupScope.launch { serverUserStateProjection.get().start() }
+                    val deferMs = if (com.nuvio.tv.core.player.JioStbPreferences.startupWarmupBudgetEnabled.value) 6_000L else 0L
+                    appStartupScope.launch {
+                        if (deferMs > 0L) kotlinx.coroutines.delay(deferMs)
+                        homeCatalogPrefetcher.get().startIfNeeded()
+                    }
+                    appStartupScope.launch {
+                        if (deferMs > 0L) kotlinx.coroutines.delay(deferMs)
+                        streamPrefetcher.get().warmStartupHosts()
+                    }
+                    appStartupScope.launch {
+                        if (deferMs > 0L) kotlinx.coroutines.delay(deferMs)
+                        serverUserStateProjection.get().start()
+                    }
+                    appStartupScope.launch {
+                        kotlinx.coroutines.delay(15_000L)
+                        com.nuvio.tv.core.runtime.CacheStorageManager.maybeRunWeeklyAutoTrim(this@NuvioApplication)
+                    }
                 }
             }
             override fun onActivityStarted(activity: Activity) = Unit
