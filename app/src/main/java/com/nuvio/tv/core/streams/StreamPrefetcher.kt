@@ -300,7 +300,7 @@ class StreamPrefetcher @Inject constructor(
                                 publishWinningBadges(videoId, best, customBadges)
                                 prewarmedUrl = bestUrl
                                 MeteorCacheHistory.recordAll(
-                                    streams = streams,
+                                    streams = flat,
                                     isUncached = { isUncachedTorBoxStream(it) },
                                     isKnownCached = { !isUncachedTorBoxStream(it) && TrashGuidesRanker.isCachedOrDirect(it) }
                                 )
