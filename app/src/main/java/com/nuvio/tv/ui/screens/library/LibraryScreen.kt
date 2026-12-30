@@ -600,7 +600,12 @@ fun LibraryScreen(
                     kind = CinemaRowKind.GROWING,
                     rank = 0,
                     posterStyle = LibraryPoster,
-                    isWatched = if (series) item.id in watchedSeriesIds else item.id in watchedMovieIds,
+                    isWatched = if (series) {
+                        item.id in watchedSeriesIds || item.id.substringBefore(':') in watchedSeriesIds
+                    } else {
+                        item.id in watchedMovieIds || item.id.substringBefore(':') in watchedMovieIds
+                    },
+                    showLibraryBadge = false,
                     onFocus = {
                         lastFocusedPosterKey = focusKey
                         cinemaRow = index / LIBRARY_COLUMNS
@@ -631,7 +636,11 @@ fun LibraryScreen(
                 GridContentCard(
                     item = previewForLongPress,
                     posterCardStyle = posterCardStyle,
-                    isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
+                    isWatched = if (isSeries) {
+                        item.id in watchedSeriesIds || item.id.substringBefore(':') in watchedSeriesIds
+                    } else {
+                        item.id in watchedMovieIds || item.id.substringBefore(':') in watchedMovieIds
+                    },
                     isInLibrary = false,
                     focusRequester = posterFocusRequesters[focusKey],
                     showLabel = true,

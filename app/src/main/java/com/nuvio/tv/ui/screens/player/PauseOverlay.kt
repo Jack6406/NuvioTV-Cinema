@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -63,6 +64,8 @@ import com.nuvio.tv.ui.util.toAbsoluteAlignment
 
 private val pauseBackdropCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
+private val pauseRatingCache = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
 private suspend fun fetchTmdbPauseBackdrops(contentId: String?, type: String?): List<String> {
     val id = contentId?.trim()?.takeIf { it.isNotBlank() } ?: return emptyList()
     pauseBackdropCache[id]?.let { return it }
@@ -79,6 +82,8 @@ private suspend fun fetchTmdbPauseBackdrops(contentId: String?, type: String?): 
                     val arr = if (isTv) json.optJSONArray("tv_results") else json.optJSONArray("movie_results")
                     val fallbackArr = if (isTv) json.optJSONArray("movie_results") else json.optJSONArray("tv_results")
                     val first = arr?.optJSONObject(0) ?: fallbackArr?.optJSONObject(0)
+                    val voteAvg = first?.optDouble("vote_average", 0.0) ?: 0.0
+                    if (voteAvg > 0.0) pauseRatingCache[id] = voteAvg
                     first?.optInt("id", -1)?.takeIf { it > 0 }?.toString()
                 }
                 id.all { it.isDigit() } -> id
@@ -184,16 +189,16 @@ fun PauseOverlay(
                         .fillMaxSize()
                         .background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                0f to Color.Black.copy(alpha = 0.80f),
-                                0.55f to Color.Black.copy(alpha = 0.42f),
-                                1f to Color.Black.copy(alpha = 0.14f)
+                                0f to Color.Black.copy(alpha = 0.70f),
+                                0.50f to Color.Black.copy(alpha = 0.28f),
+                                1f to Color.Black.copy(alpha = 0.06f)
                             )
                         )
                         .background(
                             androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.20f),
+                                0f to Color.Black.copy(alpha = 0.10f),
                                 0.45f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.78f)
+                                1f to Color.Black.copy(alpha = 0.68f)
                             )
                         )
                 )
@@ -224,6 +229,7 @@ fun PauseOverlay(
                     year = year,
                     type = type,
                     description = description,
+                    rating = contentId?.trim()?.let { pauseRatingCache[it] },
                     cast = cast,
                     onCastSelected = { selectedCastMember = it }
                 )
@@ -269,6 +275,7 @@ private fun PauseMetadataView(
     year: String?,
     type: String?,
     description: String?,
+    rating: Double?,
     cast: List<MetaCastMember>,
     onCastSelected: (MetaCastMember) -> Unit
 ) {
@@ -276,14 +283,14 @@ private fun PauseMetadataView(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Bottom
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth(0.56f)) {
             Text(
                 text = stringResource(R.string.pause_you_are_watching),
-                style = MaterialTheme.typography.bodyLarge,
-                color = NuvioTheme.colors.TextTertiary
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.7f)
             )
 
-            Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+            Spacer(modifier = Modifier.height(6.dp))
 
             if (!logo.isNullOrBlank()) {
                 var logoFailed by remember(logo) { mutableStateOf(false) }
@@ -297,14 +304,16 @@ private fun PauseMetadataView(
                         contentDescription = title,
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.BottomStart,
-                        modifier = Modifier.height(96.dp),
+                        modifier = Modifier
+                            .height(62.dp)
+                            .widthIn(max = 310.dp),
                         onError = { logoFailed = true }
                     )
                 } else {
                     Text(
                         text = title,
                         modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp),
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -314,50 +323,79 @@ private fun PauseMetadataView(
                 Text(
                     text = title,
                     modifier = Modifier.align(title.contentTextDirection().toAbsoluteAlignment()),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp),
                     color = Color.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            if (!year.isNullOrBlank()) {
-                val episodeLabel = if (type in listOf("series", "tv") && season != null && episode != null) {
-                    " • " + stringResource(R.string.season_episode_format, season, episode)
-                } else {
-                    ""
+            val episodeLabel = if (type in listOf("series", "tv") && season != null && episode != null) {
+                stringResource(R.string.season_episode_format, season, episode)
+            } else {
+                null
+            }
+            val metaLine = listOfNotNull(year?.takeIf { it.isNotBlank() }, episodeLabel).joinToString("  •  ")
+            if (metaLine.isNotBlank() || (rating != null && rating > 0.0)) {
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = Color.White.copy(alpha = 0.84f)
+                        )
+                    }
+                    if (rating != null && rating > 0.0) {
+                        if (metaLine.isNotBlank()) {
+                            Text("•", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp)
+                        }
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(R.raw.imdb_logo_2016)
+                                .decoderFactory(coil3.svg.SvgDecoder.Factory())
+                                .crossfade(false)
+                                .build(),
+                            contentDescription = "IMDb",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.width(24.dp).height(13.dp)
+                        )
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.1f", rating),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = Color(0xFFF5C518)
+                        )
+                    }
                 }
-
-                Text(
-                    text = "$year$episodeLabel",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = NuvioTheme.colors.TextSecondary,
-                    modifier = Modifier.padding(top = NuvioTheme.spacing.sm)
-                )
             }
 
             if (!episodeTitle.isNullOrBlank()) {
                 val context = LocalContext.current
                 Text(
                     text = episodeTitle.localizeEpisodeTitle(context),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                     color = Color.White,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = NuvioTheme.spacing.md)
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
 
             if (!description.isNullOrBlank()) {
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodyLarge.copy(
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
                         textDirection = description.contentTextDirection()
                     ),
-                    color = NuvioTheme.colors.TextSecondary,
-                    maxLines = 3,
+                    color = Color.White.copy(alpha = 0.76f),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = NuvioTheme.spacing.lg)
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
 

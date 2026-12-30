@@ -161,7 +161,38 @@ fun CinemaContextMenu(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Color.Black, alpha = 0.45f * fade.value) }
+                .drawBehind {
+                    val scrimAlpha = 0.42f * fade.value
+                    val a = anchor
+                    if (a == null) {
+                        drawRect(Color.Black, alpha = scrimAlpha)
+                    } else {
+                        val pad = 4.dp.toPx()
+                        val left = (a.left - pad).coerceAtLeast(0f)
+                        val top = (a.top - pad).coerceAtLeast(0f)
+                        val right = (a.right + pad).coerceAtMost(size.width)
+                        val bottom = (a.bottom + pad).coerceAtMost(size.height)
+                        if (top > 0f) {
+                            drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset.Zero, size = androidx.compose.ui.geometry.Size(size.width, top), alpha = scrimAlpha)
+                        }
+                        if (bottom < size.height) {
+                            drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(0f, bottom), size = androidx.compose.ui.geometry.Size(size.width, size.height - bottom), alpha = scrimAlpha)
+                        }
+                        if (left > 0f) {
+                            drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(left, (bottom - top).coerceAtLeast(0f)), alpha = scrimAlpha)
+                        }
+                        if (right < size.width) {
+                            drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(right, top), size = androidx.compose.ui.geometry.Size(size.width - right, (bottom - top).coerceAtLeast(0f)), alpha = scrimAlpha)
+                        }
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.92f * fade.value),
+                            topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx())
+                        )
+                    }
+                }
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
                     val select = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||

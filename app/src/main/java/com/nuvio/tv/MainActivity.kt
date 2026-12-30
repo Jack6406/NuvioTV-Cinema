@@ -690,12 +690,7 @@ open class MainActivity : ComponentActivity() {
                 com.nuvio.tv.ui.util.RecompositionHighlighterFlag.enabled = highlighterEnabled
                 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
                 val libraryMembershipLookup = remember {
-                    val noLibraryMembership = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false }
-                    layoutPreferenceDataStore.showLibraryBadge
-                        .distinctUntilChanged()
-                        .flatMapLatest { showLibraryBadge ->
-                            if (showLibraryBadge) libraryRepository.membershipLookup else flowOf(noLibraryMembership)
-                        }
+                    libraryRepository.membershipLookup
                 }.collectAsState(initial = com.nuvio.tv.core.tracking.LibraryMembershipLookup { _, _ -> false })
                 CompositionLocalProvider(
                     com.nuvio.tv.ui.components.LocalLibraryMembershipLookup provides libraryMembershipLookup,

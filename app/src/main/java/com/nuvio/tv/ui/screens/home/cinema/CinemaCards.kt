@@ -237,6 +237,7 @@ internal fun CinemaCatalogCard(
     posterStyle: PosterCardStyle,
     isWatched: Boolean,
     onFocus: (MetaPreview) -> Unit,
+    showLibraryBadge: Boolean = true,
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
     focusRequester: FocusRequester,
@@ -263,7 +264,7 @@ internal fun CinemaCatalogCard(
             if (item.posterShape == com.nuvio.tv.domain.model.PosterShape.LANDSCAPE && !item.rawPosterUrl.isNullOrBlank()) {
                 item.copy(poster = item.rawPosterUrl, posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER)
             } else item,
-            kind, rank, posterStyle, placeholder, isWatched, onFocus, onClick, onHold, focusRequester, modifier
+            kind, rank, posterStyle, placeholder, isWatched, showLibraryBadge, onFocus, onClick, onHold, focusRequester, modifier
         )
     }
 }
@@ -276,6 +277,7 @@ private fun PosterCard(
     style: PosterCardStyle,
     placeholder: Boolean,
     isWatched: Boolean,
+    showLibraryBadge: Boolean,
     onFocus: (MetaPreview) -> Unit,
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
@@ -341,6 +343,13 @@ private fun PosterCard(
             }
             if (isWatched) {
                 WatchedMarker(Modifier.align(Alignment.TopEnd).padding(7.dp), size = 17.dp, iconSize = 15.dp)
+            }
+            val inLib = showLibraryBadge &&
+                com.nuvio.tv.ui.components.LocalLibraryMembershipLookup.current.value.contains(item.id, item.apiType)
+            if (inLib) {
+                com.nuvio.tv.ui.components.InLibraryBadge(
+                    modifier = Modifier.align(Alignment.TopStart).padding(7.dp)
+                )
             }
         }
     }

@@ -144,7 +144,8 @@ class PosterOptionsController @Inject constructor(
                 canonical.apiType.equals("tv", ignoreCase = true) ||
                 canonical.apiType.equals("anime", ignoreCase = true)
             val initialIsInLibrary = runCatching {
-                libraryRepository.isInLibrary(canonical.id, canonical.apiType).first()
+                libraryRepository.isInLibrary(canonical.id, canonical.apiType).first() ||
+                    (item.id != canonical.id && libraryRepository.isInLibrary(item.id, canonical.apiType).first())
             }.getOrDefault(false)
             val initialIsWatched = if (isSeries) {
                 canonical.id in watchedSeriesStateHolder.fullyWatchedSeriesIds.value
@@ -211,10 +212,21 @@ class PosterOptionsController @Inject constructor(
         _state.update { it.copy(isLibraryPending = true) }
         scope.launch {
             val canonical = ensureCanonical() ?: return@launch
+            val origId = state.originalItemId?.takeIf { it.isNotBlank() && it != canonical.id }
+            val addonUrl = state.addonBaseUrl.takeIf { it.isNotBlank() }
             runCatching {
-                libraryRepository.toggleDefault(
-                    canonical.toLibraryEntryInput(state.addonBaseUrl.takeIf { it.isNotBlank() })
-                )
+                val canonicalInLib = libraryRepository.isInLibrary(canonical.id, canonical.apiType).first()
+                val origInLib = origId != null && libraryRepository.isInLibrary(origId, canonical.apiType).first()
+                if (canonicalInLib || origInLib) {
+                    if (canonicalInLib) {
+                        libraryRepository.toggleDefault(canonical.toLibraryEntryInput(addonUrl))
+                    }
+                    if (origInLib && origId != null) {
+                        libraryRepository.toggleDefault(canonical.copy(id = origId).toLibraryEntryInput(addonUrl))
+                    }
+                } else {
+                    libraryRepository.toggleDefault(canonical.toLibraryEntryInput(addonUrl))
+                }
             }.onFailure { error ->
                 Log.w(TAG, "Failed to toggle library for ${canonical.id}: ${error.message}")
             }
@@ -428,10 +440,17 @@ class PosterOptionsController @Inject constructor(
         scope.launch {
             val canonical = ensureCanonical() ?: return@launch
             runCatching {
+                val origId = state.originalItemId?.takeIf { it.isNotBlank() && it != canonical.id }
                 if (currentlyWatched) {
                     watchProgressRepository.removeFromHistory(canonical.id, videoId = canonical.imdbId)
+                    if (origId != null) {
+                        watchProgressRepository.removeFromHistory(origId, videoId = canonical.imdbId)
+                    }
                 } else {
                     watchProgressRepository.markAsCompleted(buildCompletedMovieProgress(canonical))
+                    if (origId != null) {
+                        watchProgressRepository.markAsCompleted(buildCompletedMovieProgress(canonical.copy(id = origId)))
+                    }
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Failed to toggle watched for ${canonical.id}: ${error.message}")

@@ -177,6 +177,7 @@ internal fun PlaybackVideoSection(
     val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
     val minimalStatsPillEnabled by com.nuvio.tv.core.player.JioStbPreferences.minimalStatsPillEnabled.collectAsState()
     val autoSdrDimmerEnabled by com.nuvio.tv.core.player.JioStbPreferences.autoSdrDimmerEnabled.collectAsState()
+    val autoHdrDarkLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.autoHdrDarkLiftEnabled.collectAsState()
     val startupWarmupBudgetEnabled by com.nuvio.tv.core.player.JioStbPreferences.startupWarmupBudgetEnabled.collectAsState()
 
     SettingsSectionLabel(text = "Projector & Picture (XGIMI Elfin Flip)")
@@ -192,6 +193,13 @@ internal fun PlaybackVideoSection(
         subtitle = "Subtle DLP shadow toe-lift for dark HDR10 scenes without washing out blacks",
         checked = darkSceneLiftEnabled,
         onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setDarkSceneLiftEnabled(context, !darkSceneLiftEnabled) },
+        enabled = enabled
+    )
+    SettingsToggleRow(
+        title = "Auto Dark-Scene Lift (HDR Only)",
+        subtitle = "Automatically enable Dark-Scene Lift for HDR/DV streams and turn it off for SDR",
+        checked = autoHdrDarkLiftEnabled,
+        onToggle = { com.nuvio.tv.core.player.JioStbPreferences.setAutoHdrDarkLiftEnabled(context, !autoHdrDarkLiftEnabled) },
         enabled = enabled
     )
     SettingsToggleRow(

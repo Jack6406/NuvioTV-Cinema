@@ -96,6 +96,7 @@ object JioStbPreferences {
     private const val KEY_PROJECTOR_COLOR_CALM = "projector_color_calm_enabled"
     private const val KEY_CUSTOM_BACKDROPS = "custom_detail_backdrops_json"
     private const val KEY_AUTO_SDR_DIMMER = "auto_sdr_dimmer_enabled"
+    private const val KEY_AUTO_HDR_DARK_LIFT = "auto_hdr_dark_lift_enabled"
     private const val KEY_STARTUP_WARMUP_BUDGET = "startup_warmup_budget_enabled"
 
     /** Allowed FUP Guard presets in GB (0 = No Limit). */
@@ -134,6 +135,9 @@ object JioStbPreferences {
     private val _autoSdrDimmerEnabled = MutableStateFlow(false)
     val autoSdrDimmerEnabled: StateFlow<Boolean> = _autoSdrDimmerEnabled.asStateFlow()
 
+    private val _autoHdrDarkLiftEnabled = MutableStateFlow(true)
+    val autoHdrDarkLiftEnabled: StateFlow<Boolean> = _autoHdrDarkLiftEnabled.asStateFlow()
+
     private val _startupWarmupBudgetEnabled = MutableStateFlow(true)
     val startupWarmupBudgetEnabled: StateFlow<Boolean> = _startupWarmupBudgetEnabled.asStateFlow()
 
@@ -161,6 +165,7 @@ object JioStbPreferences {
         _minimalStatsPillEnabled.value = prefs.getBoolean(KEY_MINIMAL_STATS_PILL, true)
         _projectorColorCalmEnabled.value = prefs.getBoolean(KEY_PROJECTOR_COLOR_CALM, false)
         _autoSdrDimmerEnabled.value = prefs.getBoolean(KEY_AUTO_SDR_DIMMER, false)
+        _autoHdrDarkLiftEnabled.value = prefs.getBoolean(KEY_AUTO_HDR_DARK_LIFT, true)
         _startupWarmupBudgetEnabled.value = prefs.getBoolean(KEY_STARTUP_WARMUP_BUDGET, true)
         val rawBackdrops = prefs.getString(KEY_CUSTOM_BACKDROPS, null)
         if (!rawBackdrops.isNullOrBlank()) {
@@ -277,6 +282,15 @@ object JioStbPreferences {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_MINIMAL_STATS_PILL, enabled)
+            .apply()
+    }
+
+    fun setAutoHdrDarkLiftEnabled(context: Context, enabled: Boolean) {
+        _autoHdrDarkLiftEnabled.value = enabled
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_HDR_DARK_LIFT, enabled)
             .apply()
     }
 

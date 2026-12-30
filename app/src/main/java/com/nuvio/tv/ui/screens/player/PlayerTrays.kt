@@ -35,6 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.MetaCastMember
 import com.nuvio.tv.domain.model.WatchProgress
@@ -167,7 +172,13 @@ internal fun PlayerTrays(
                             if (selected != null) {
                                 LaunchedEffect(selected) { castBack.requestFocusAfterFrames() }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                    AsyncImage(selected.photo, selected.name, Modifier.size(112.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                    AsyncImage(
+                                        model = selected.photo,
+                                        contentDescription = selected.name,
+                                        modifier = Modifier.size(84.dp, 122.dp).clip(RoundedCornerShape(8.dp)),
+                                        contentScale = ContentScale.Crop,
+                                        alignment = Alignment.TopCenter
+                                    )
                                     Column {
                                         TrayText(selected.name, true)
                                         selected.character?.let { TrayText(it) }
@@ -220,7 +231,23 @@ private fun TitleInfo(state: PlayerUiState, model: PlayerViewModel) {
     val duration = model.playbackTimeline.value.duration
     val details = listOfNotNull(state.releaseYear, state.currentEpisode?.let { "S${state.currentSeason ?: 1} E$it" },
         state.currentEpisodeTitle, duration.takeIf { it > 0 }?.let { formatTime(it) }).joinToString("  ·  ")
-    TrayText(state.contentName ?: state.title, true)
+    val logoUrl = state.logo
+    var logoFailed by remember(logoUrl) { mutableStateOf(false) }
+    if (!logoUrl.isNullOrBlank() && !logoFailed) {
+        AsyncImage(
+            model = logoUrl,
+            contentDescription = state.contentName ?: state.title,
+            modifier = Modifier
+                .heightIn(max = 36.dp)
+                .widthIn(max = 220.dp)
+                .padding(bottom = 4.dp),
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            onError = { logoFailed = true }
+        )
+    } else {
+        TrayText(state.contentName ?: state.title, true)
+    }
     if (details.isNotBlank()) TrayText(details)
     Spacer(Modifier.height(5.dp))
     TrayText(episode?.overview?.takeIf { it.isNotBlank() } ?: state.description ?: state.currentStreamName.orEmpty(), lines = 5)
@@ -240,16 +267,22 @@ private fun TrayCard(photo: String?, name: String, detail: String?, progress: Fl
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f,
         CinemaTokens.buttonFocus(focused), label = "trayCard")
-    val shape = if (progress == null) CircleShape else RoundedCornerShape(8.dp)
-    Column(Modifier.width(if (progress == null) 109.dp else 150.dp)
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.width(if (progress == null) 96.dp else 150.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White.copy(alpha = .22f) else Color.Transparent)
         .clickable(interactionSource = interaction, indication = null, onClick = click).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (progress == null) 61.dp else 142.dp, if (progress == null) 61.dp else 78.dp)
+        Box(Modifier.size(if (progress == null) 54.dp else 142.dp, if (progress == null) 78.dp else 78.dp)
             .clip(shape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
             Icon(if (progress == null) CinemaGlyphs.Person else CinemaGlyphs.Play, null, tint = Color.White)
-            AsyncImage(photo, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            AsyncImage(
+                model = photo,
+                contentDescription = name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                alignment = if (progress == null) Alignment.TopCenter else Alignment.Center
+            )
             if (progress != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp).background(Color.White))
         }
         Spacer(Modifier.height(3.dp))

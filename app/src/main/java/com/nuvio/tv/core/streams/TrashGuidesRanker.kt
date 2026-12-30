@@ -60,6 +60,9 @@ object TrashGuidesRanker {
     private val AVC_REGEX = Regex("""(?i)\b(avc|x264|h\.?264)\b""")
 
     private val PROPER_REGEX = Regex("""(?i)\b(proper|repack|rerip)\b""")
+    private val IMAX_ENHANCED_REGEX = Regex("""(?i)\bimax[-.\s]?enhanced\b""")
+    private val IMAX_REGEX = Regex("""(?i)\bimax\b""")
+    private val OPEN_MATTE_REGEX = Regex("""(?i)\bopen[-.\s]?matte\b""")
     private val CACHED_TEXT_REGEX = Regex("""(?i)(⚡|\bcached\b|\binstant\b|\[(tb|rd|ad|pm|dl|ed|oc)\+\])""")
     private val SIZE_GB_REGEX = Regex("""(?i)(\d+(?:\.\d+)?)\s*(gb|gib)\b""")
     private val SIZE_MB_REGEX = Regex("""(?i)(\d+(?:\.\d+)?)\s*(mb|mib)\b""")
@@ -225,6 +228,13 @@ object TrashGuidesRanker {
         else if (TIER1_WEB_GROUPS.containsMatchIn(text)) points += 65
         else if (LOW_QUALITY_GROUPS.containsMatchIn(text)) points -= 120
         if (PROPER_REGEX.containsMatchIn(text)) points += 15
+
+        // 8. IMAX Enhanced / IMAX / Open Matte preference (1080p IMAX/Open Matte beats standard 4K HDR10)
+        when {
+            IMAX_ENHANCED_REGEX.containsMatchIn(text) -> points += 260
+            IMAX_REGEX.containsMatchIn(text) -> points += 240
+            OPEN_MATTE_REGEX.containsMatchIn(text) -> points += 230
+        }
 
         return points
     }

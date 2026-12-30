@@ -1608,13 +1608,65 @@ fun PlayerScreen(
         }
 
         val darkSceneLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.darkSceneLiftEnabled.collectAsState()
-        if (darkSceneLiftEnabled && uiState.error == null) {
+        val autoHdrDarkLiftEnabled by com.nuvio.tv.core.player.JioStbPreferences.autoHdrDarkLiftEnabled.collectAsState()
+        val effectiveDarkSceneLift = if (autoHdrDarkLiftEnabled) {
+            isActiveStreamHdr
+        } else {
+            darkSceneLiftEnabled
+        }
+        if (effectiveDarkSceneLift && uiState.error == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0x14FFFDF5))
                     .zIndex(0.5f)
             )
+        }
+
+        val startFormatLabel = remember(uiState.currentStreamUrl, uiState.currentStreamName, uiState.currentStreamDescription, viewModel.exoPlayer?.videoFormat) {
+            resolveEffectiveHdrLabel(
+                viewModel = viewModel,
+                streamTitle = uiState.currentStreamName,
+                streamDescription = uiState.currentStreamDescription
+            )
+        }
+        var showStartFormatPill by remember(uiState.currentStreamUrl) { mutableStateOf(false) }
+        LaunchedEffect(uiState.currentStreamUrl, uiState.showLoadingOverlay) {
+            if (!uiState.showLoadingOverlay && !uiState.currentStreamUrl.isNullOrBlank()) {
+                showStartFormatPill = true
+                kotlinx.coroutines.delay(5_000L)
+                showStartFormatPill = false
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showStartFormatPill && uiState.error == null && !uiState.showLoadingOverlay,
+            enter = androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(260)),
+            exit = androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(400)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 28.dp, top = 24.dp)
+                .zIndex(3.2f)
+        ) {
+            val isHdrPill = startFormatLabel != "SDR"
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isHdrPill) Color(0xCC111827) else Color(0xB80B0F18))
+                    .border(
+                        width = 0.85.dp,
+                        color = if (isHdrPill) Color(0xBBFBBF24) else Color.White.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = startFormatLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isHdrPill) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.92f),
+                    maxLines = 1
+                )
+            }
         }
 
         val directStatsHudActive by com.nuvio.tv.core.player.JioStbPreferences.statsHudActive.collectAsState()
