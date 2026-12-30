@@ -163,11 +163,11 @@ fun CinemaContextMenu(
                 .fillMaxSize()
                 .drawBehind {
                     val scrimAlpha = 0.42f * fade.value
-                    val a = anchor
+                    val a = CinemaMenuAnchor.current()?.windowBounds() ?: anchor
                     if (a == null) {
                         drawRect(Color.Black, alpha = scrimAlpha)
                     } else {
-                        val pad = 4.dp.toPx()
+                        val pad = 6.dp.toPx()
                         val left = (a.left - pad).coerceAtLeast(0f)
                         val top = (a.top - pad).coerceAtLeast(0f)
                         val right = (a.right + pad).coerceAtMost(size.width)
@@ -184,13 +184,6 @@ fun CinemaContextMenu(
                         if (right < size.width) {
                             drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(right, top), size = androidx.compose.ui.geometry.Size(size.width - right, (bottom - top).coerceAtLeast(0f)), alpha = scrimAlpha)
                         }
-                        drawRoundRect(
-                            color = Color.White.copy(alpha = 0.92f * fade.value),
-                            topLeft = androidx.compose.ui.geometry.Offset(left, top),
-                            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(0f), (bottom - top).coerceAtLeast(0f)),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2.dp.toPx())
-                        )
                     }
                 }
                 .onPreviewKeyEvent { event ->

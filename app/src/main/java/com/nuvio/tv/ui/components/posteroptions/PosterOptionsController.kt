@@ -111,14 +111,25 @@ class PosterOptionsController @Inject constructor(
                     val isSeries = item.apiType.equals("series", ignoreCase = true) ||
                         item.apiType.equals("tv", ignoreCase = true) ||
                         item.apiType.equals("anime", ignoreCase = true)
+                    val origId = _state.value.originalItemId?.takeIf { it.isNotBlank() && it != item.id }
+                    val inLibFlow = if (origId != null) {
+                        combine(
+                            libraryRepository.isInLibrary(item.id, item.apiType),
+                            libraryRepository.isInLibrary(origId, item.apiType)
+                        ) { a, b -> a || b }
+                    } else {
+                        libraryRepository.isInLibrary(item.id, item.apiType)
+                    }
                     if (isSeries) {
                         combine(
-                            libraryRepository.isInLibrary(item.id, item.apiType),
+                            inLibFlow,
                             watchedSeriesStateHolder.fullyWatchedSeriesIds
-                        ) { lib, watchedIds -> lib to (item.id in watchedIds) }
+                        ) { lib, watchedIds ->
+                            lib to (item.id in watchedIds || (origId != null && origId in watchedIds))
+                        }
                     } else {
                         combine(
-                            libraryRepository.isInLibrary(item.id, item.apiType),
+                            inLibFlow,
                             watchProgressRepository.isWatched(item.id, videoId = item.imdbId)
                         ) { lib, watched -> lib to watched }
                     }

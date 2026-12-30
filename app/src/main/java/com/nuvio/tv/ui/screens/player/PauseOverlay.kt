@@ -210,7 +210,7 @@ fun PauseOverlay(
                         start = NuvioTheme.spacing.huge,
                         end = NuvioTheme.spacing.huge,
                         top = 40.dp,
-                        bottom = 120.dp
+                        bottom = 44.dp
                     ),
                 verticalArrangement = Arrangement.Bottom
             ) {
@@ -283,7 +283,7 @@ private fun PauseMetadataView(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Bottom
     ) {
-        Column(modifier = Modifier.fillMaxWidth(0.56f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.pause_you_are_watching),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
@@ -395,7 +395,9 @@ private fun PauseMetadataView(
                     color = Color.White.copy(alpha = 0.76f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth(0.58f)
+                        .padding(top = 8.dp)
                 )
             }
 

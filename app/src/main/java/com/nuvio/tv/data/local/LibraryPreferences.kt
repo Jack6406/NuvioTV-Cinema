@@ -88,10 +88,17 @@ class LibraryPreferences @Inject constructor(
         }
     }
 
+    private fun idsMatch(a: String, b: String): Boolean {
+        if (a.equals(b, ignoreCase = true)) return true
+        val baseA = a.substringBefore(':')
+        val baseB = b.substringBefore(':')
+        return baseA.isNotBlank() && baseA.equals(baseB, ignoreCase = true) && (a.startsWith("tt", true) || b.startsWith("tt", true))
+    }
+
     fun isInLibrary(itemId: String, itemType: String): Flow<Boolean> {
         return libraryItems.map { items ->
             items.any { item ->
-                item.id == itemId && item.type.equals(itemType, ignoreCase = true)
+                idsMatch(item.id, itemId)
             }
         }
     }
@@ -102,7 +109,7 @@ class LibraryPreferences @Inject constructor(
         profileId: Int = profileManager.activeProfileId.value
     ): Boolean {
         return getSyncState(profileId).items.any { item ->
-            item.id == itemId && item.type.equals(itemType, ignoreCase = true)
+            idsMatch(item.id, itemId)
         }
     }
 
@@ -126,12 +133,24 @@ class LibraryPreferences @Inject constructor(
         profileId: Int = profileManager.activeProfileId.value
     ) {
         store(profileId).edit { preferences ->
-            val updated = LibrarySyncReducer.deleteLocal(
-                state = preferences.toLibrarySyncState(),
-                contentId = itemId,
-                contentType = itemType
-            )
-            preferences.writeLibrarySyncState(updated)
+            var state = preferences.toLibrarySyncState()
+            val matching = state.items.filter { idsMatch(it.id, itemId) }
+            if (matching.isNotEmpty()) {
+                matching.forEach { matched ->
+                    state = LibrarySyncReducer.deleteLocal(
+                        state = state,
+                        contentId = matched.id,
+                        contentType = matched.type
+                    )
+                }
+            } else {
+                state = LibrarySyncReducer.deleteLocal(
+                    state = state,
+                    contentId = itemId,
+                    contentType = itemType
+                )
+            }
+            preferences.writeLibrarySyncState(state)
         }
     }
 

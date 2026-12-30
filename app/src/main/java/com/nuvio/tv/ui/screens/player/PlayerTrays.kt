@@ -268,12 +268,12 @@ private fun TrayCard(photo: String?, name: String, detail: String?, progress: Fl
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f,
         CinemaTokens.buttonFocus(focused), label = "trayCard")
     val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.width(if (progress == null) 96.dp else 150.dp)
+    Column(Modifier.width(if (progress == null) 114.dp else 150.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White.copy(alpha = .22f) else Color.Transparent)
-        .clickable(interactionSource = interaction, indication = null, onClick = click).padding(4.dp),
+        .clickable(interactionSource = interaction, indication = null, onClick = click).padding(3.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (progress == null) 54.dp else 142.dp, if (progress == null) 78.dp else 78.dp)
+        Box(Modifier.size(if (progress == null) 44.dp else 142.dp, if (progress == null) 62.dp else 78.dp)
             .clip(shape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
             Icon(if (progress == null) CinemaGlyphs.Person else CinemaGlyphs.Play, null, tint = Color.White)
             AsyncImage(
