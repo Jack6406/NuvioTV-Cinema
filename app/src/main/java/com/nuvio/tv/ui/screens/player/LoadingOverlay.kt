@@ -228,33 +228,6 @@ fun LoadingOverlay(
                         Spacer(modifier = Modifier.size(180.dp))
                     }
 
-                    val showUncached = isUncachedTorBox || com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxText(source)
-                    if (badges.isNotEmpty() || !source.isNullOrBlank() || showUncached) {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        LoadingLinkBadgesRow(
-                            source = source.orEmpty(),
-                            badges = badges,
-                            showUncachedTorBox = showUncached
-                        )
-                    }
-                    if (!message.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Crossfade(
-                            targetState = message.takeIf { it.isNotBlank() },
-                            animationSpec = tween(durationMillis = 260),
-                            label = "loadingMessageCrossfade"
-                        ) { loadingMessage ->
-                            if (loadingMessage != null) {
-                                Text(
-                                    text = loadingMessage,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2
-                                )
-                            }
-                        }
-                    }
                     val showHorizontalBar = progress != null && !showLogo
                     if (showHorizontalBar) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -282,6 +255,42 @@ fun LoadingOverlay(
                                         )
                                 )
                             }
+                    }
+                }
+            }
+
+            val showUncached = isUncachedTorBox || com.nuvio.tv.core.streams.StreamPrefetcher.isUncachedTorBoxText(source)
+            if (badges.isNotEmpty() || !source.isNullOrBlank() || showUncached || !message.isNullOrBlank()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = NuvioTheme.spacing.xl, vertical = 36.dp)
+                ) {
+                    if (badges.isNotEmpty() || !source.isNullOrBlank() || showUncached) {
+                        LoadingLinkBadgesRow(
+                            source = source.orEmpty(),
+                            badges = badges,
+                            showUncachedTorBox = showUncached
+                        )
+                    }
+                    if (!message.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Crossfade(
+                            targetState = message.takeIf { it.isNotBlank() },
+                            animationSpec = tween(durationMillis = 260),
+                            label = "loadingMessageCrossfade"
+                        ) { loadingMessage ->
+                            if (loadingMessage != null) {
+                                Text(
+                                    text = loadingMessage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2
+                                )
+                            }
+                        }
                     }
                 }
             }

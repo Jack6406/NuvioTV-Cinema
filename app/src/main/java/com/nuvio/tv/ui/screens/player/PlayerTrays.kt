@@ -150,7 +150,7 @@ internal fun PlayerTrays(
                             )
                         )
                         .border(1.dp, Color.White.copy(alpha = 0.16f), trayShape)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 20.dp, vertical = if (tab == Tray.INSIGHT) 8.dp else 12.dp)
                         .onPreviewKeyEvent {
                             val key = it.nativeKeyEvent
                             if (key.keyCode != KeyEvent.KEYCODE_DPAD_UP) false else {
@@ -158,16 +158,12 @@ internal fun PlayerTrays(
                                 true
                             }
                         },
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = if (tab == Tray.INFO) Arrangement.Top else Arrangement.Center
                 ) {
                     when (tab) {
                         Tray.INFO -> TitleInfo(state, model)
                         Tray.INSIGHT -> {
                             val cast = remember(state.castMembers) { mergePauseCast(state.castMembers) }
-                            val time = model.playbackTimeline.collectAsState()
-                            val chapter by remember(state.chapters) { derivedStateOf {
-                                state.chapters.lastOrNull { it.startMs <= time.value.currentPosition }?.title
-                            } }
                             val selected = person
                             if (selected != null) {
                                 LaunchedEffect(selected) { castBack.requestFocusAfterFrames() }
@@ -191,9 +187,8 @@ internal fun PlayerTrays(
                                     }
                                 }
                             } else {
-                                TrayText(listOfNotNull(stringResource(R.string.player_tray_cast), chapter).joinToString("  ·  "), true)
                                 if (cast.isEmpty()) TrayText(stringResource(R.string.player_tray_no_cast))
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
                                     items(cast) { member ->
                                         TrayCard(member.photo, member.name, member.character, null) { person = member }
                                     }
@@ -238,9 +233,9 @@ private fun TitleInfo(state: PlayerUiState, model: PlayerViewModel) {
             model = logoUrl,
             contentDescription = state.contentName ?: state.title,
             modifier = Modifier
-                .heightIn(max = 36.dp)
-                .widthIn(max = 220.dp)
-                .padding(bottom = 4.dp),
+                .heightIn(max = 58.dp)
+                .widthIn(max = 300.dp)
+                .padding(top = 2.dp, bottom = 6.dp),
             contentScale = ContentScale.Fit,
             alignment = Alignment.CenterStart,
             onError = { logoFailed = true }
@@ -268,12 +263,12 @@ private fun TrayCard(photo: String?, name: String, detail: String?, progress: Fl
     val scale by animateFloatAsState(if (pressed) 0.96f else if (focused) 1.06f else 1f,
         CinemaTokens.buttonFocus(focused), label = "trayCard")
     val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.width(if (progress == null) 114.dp else 150.dp)
+    Column(Modifier.width(if (progress == null) 112.dp else 150.dp)
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White.copy(alpha = .22f) else Color.Transparent)
         .clickable(interactionSource = interaction, indication = null, onClick = click).padding(3.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(if (progress == null) 44.dp else 142.dp, if (progress == null) 62.dp else 78.dp)
+        Box(Modifier.size(if (progress == null) 68.dp else 142.dp, if (progress == null) 94.dp else 78.dp)
             .clip(shape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
             Icon(if (progress == null) CinemaGlyphs.Person else CinemaGlyphs.Play, null, tint = Color.White)
             AsyncImage(

@@ -506,7 +506,13 @@ fun HomeScreen(
                     viewModel.togglePosterMovieWatched(item)
                 }
                 posterOptionsTarget = null
-            }
+            },
+            image = item.backdropUrl,
+            logoUrl = item.logo,
+            imdbRating = item.imdbRating?.toDouble() ?: item.mdbListRatings?.imdb,
+            letterboxdRating = item.mdbListRatings?.letterboxd,
+            rottenTomatoesRating = item.mdbListRatings?.tomatoes,
+            isSeries = isSeries
         )
     }
 
@@ -842,21 +848,40 @@ private fun HomePosterOptionsDialog(
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
     onToggleWatched: () -> Unit,
-    onPlay: (() -> Unit)? = null
+    onPlay: (() -> Unit)? = null,
+    image: String? = null,
+    logoUrl: String? = null,
+    imdbRating: Double? = null,
+    letterboxdRating: Double? = null,
+    rottenTomatoesRating: Double? = null,
+    isSeries: Boolean = false
 ) {
     if (com.nuvio.tv.ui.theme.LocalCinemaStyle.current) {
-        com.nuvio.tv.ui.components.CinemaPosterMenu(
+        val play = stringResource(R.string.hero_play)
+        val details = stringResource(R.string.cw_action_go_to_details)
+        val library = stringResource(
+            when {
+                showManageLists -> R.string.library_manage_lists
+                isInLibrary -> R.string.hero_remove_from_library
+                else -> R.string.hero_add_to_library
+            }
+        )
+        val watched = stringResource(if (isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched)
+        com.nuvio.tv.ui.components.EchoOptionsMenu(
             title = title,
-            onPlay = onPlay,
-            isInLibrary = isInLibrary,
-            isLibraryPending = isLibraryPending,
-            showManageLists = showManageLists,
-            isWatched = isWatched,
-            isWatchedPending = isWatchedPending,
             onDismiss = onDismiss,
-            onDetails = onDetails,
-            onToggleLibrary = onToggleLibrary,
-            onToggleWatched = onToggleWatched
+            image = image,
+            logoUrl = logoUrl,
+            imdbRating = imdbRating,
+            letterboxdRating = letterboxdRating,
+            rottenTomatoesRating = rottenTomatoesRating,
+            isSeries = isSeries,
+            options = buildList {
+                if (onPlay != null) add(com.nuvio.tv.ui.components.EchoMenuOption(play, onClick = onPlay))
+                add(com.nuvio.tv.ui.components.EchoMenuOption(details, onClick = onDetails))
+                add(com.nuvio.tv.ui.components.EchoMenuOption(library, enabled = !isLibraryPending, onClick = onToggleLibrary))
+                add(com.nuvio.tv.ui.components.EchoMenuOption(watched, enabled = !isWatchedPending, onClick = onToggleWatched))
+            }
         )
         return
     }

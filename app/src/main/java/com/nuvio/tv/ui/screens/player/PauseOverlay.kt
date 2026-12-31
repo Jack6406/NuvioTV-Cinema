@@ -412,14 +412,14 @@ private fun PauseMetadataView(
 
                 Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    content = {
-                        items(mergePauseCast(cast).take(8)) { member ->
-                            CastChip(member = member, onClick = { onCastSelected(member) })
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    mergePauseCast(cast).take(6).forEach { member ->
+                        CastChip(member = member, onClick = { onCastSelected(member) })
                     }
-                )
+                }
             }
         }
     }
@@ -431,25 +431,26 @@ private fun CastChip(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val pillShape = RoundedCornerShape(999.dp)
+    val cardShape = RoundedCornerShape(12.dp)
+    val portraitShape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
         colors = CardDefaults.colors(
             containerColor = Color.Black.copy(alpha = 0.44f),
-            focusedContainerColor = Color.White.copy(alpha = 0.18f)
+            focusedContainerColor = Color.White.copy(alpha = 0.22f)
         ),
-        shape = CardDefaults.shape(shape = pillShape)
+        shape = CardDefaults.shape(shape = cardShape)
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .width(108.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .size(width = 64.dp, height = 90.dp)
+                    .clip(portraitShape)
                     .background(Color.White.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -458,8 +459,8 @@ private fun CastChip(
                     val request = remember(context, photoUrl) {
                         ImageRequest.Builder(context)
                             .data(photoUrl)
-                            .size(96, 96)
-                            .memoryCacheKey("pause_cast_$photoUrl")
+                            .size(160, 224)
+                            .memoryCacheKey("pause_cast_rect_$photoUrl")
                             .crossfade(true)
                             .build()
                     }
@@ -467,6 +468,7 @@ private fun CastChip(
                         model = request,
                         contentDescription = member.name,
                         contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -478,34 +480,33 @@ private fun CastChip(
                     Text(
                         text = initials.ifBlank { "?" },
                         color = Color.White.copy(alpha = 0.82f),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
-            Column(
-                modifier = Modifier.width(126.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = member.name,
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val role = member.character?.takeIf { it.isNotBlank() }
+            if (role != null) {
                 Text(
-                    text = member.name,
-                    color = Color.White.copy(alpha = 0.96f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = role,
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                val role = member.character?.takeIf { it.isNotBlank() }
-                if (role != null) {
-                    Text(
-                        text = role,
-                        color = Color.White.copy(alpha = 0.66f),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

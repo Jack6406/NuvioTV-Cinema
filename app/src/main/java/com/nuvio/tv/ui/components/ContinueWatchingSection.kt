@@ -1271,22 +1271,48 @@ fun ContinueWatchingOptionsDialog(
         val restart = stringResource(R.string.cw_action_start_from_beginning)
         val watched = stringResource(R.string.hero_mark_watched)
         val remove = stringResource(R.string.cw_action_remove)
-        CinemaContextMenu(
+        val previewImage = when (item) {
+            is ContinueWatchingItem.InProgress ->
+                item.customLandscapePoster ?: item.episodeThumbnail ?: item.progress.backdrop ?: item.progress.poster
+            is ContinueWatchingItem.NextUp ->
+                item.customLandscapePoster ?: item.info.thumbnail ?: item.info.backdrop ?: item.info.poster
+        }
+        val previewLogo = when (item) {
+            is ContinueWatchingItem.InProgress -> item.progress.logo
+            is ContinueWatchingItem.NextUp -> item.info.logo
+        }
+        val previewImdb = when (item) {
+            is ContinueWatchingItem.InProgress -> item.episodeImdbRating?.toDouble() ?: item.mdbListRatings?.imdb
+            is ContinueWatchingItem.NextUp -> item.info.imdbRating?.toDouble()
+        }
+        val previewLetterboxd = (item as? ContinueWatchingItem.InProgress)?.mdbListRatings?.letterboxd
+        val previewTomatoes = (item as? ContinueWatchingItem.InProgress)?.mdbListRatings?.tomatoes
+        val previewIsSeries = when (item) {
+            is ContinueWatchingItem.InProgress -> com.nuvio.tv.domain.model.isSeriesLikeType(item.progress.contentType)
+            is ContinueWatchingItem.NextUp -> com.nuvio.tv.domain.model.isSeriesLikeType(item.info.contentType)
+        }
+        EchoOptionsMenu(
             title = title,
             onDismiss = onDismiss,
-            items = buildList {
-                if (isPlayEnabled) add(CinemaMenuItem(play, CinemaMenuIcons.Play, onClick = onPlay))
-                add(CinemaMenuItem(details, CinemaMenuIcons.Details, onClick = onDetails))
-                if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
-                    add(CinemaMenuItem(restart, CinemaMenuIcons.Restart, onClick = onStartFromBeginning))
-                }
+            image = previewImage,
+            logoUrl = previewLogo,
+            imdbRating = previewImdb,
+            letterboxdRating = previewLetterboxd,
+            rottenTomatoesRating = previewTomatoes,
+            isSeries = previewIsSeries,
+            options = buildList {
+                if (isPlayEnabled) add(EchoMenuOption(play, onClick = onPlay))
+                add(EchoMenuOption(details, onClick = onDetails))
                 if (showPlayManually && isPlayEnabled) {
-                    add(CinemaMenuItem(manual, CinemaMenuIcons.Play, onClick = onPlayManually))
+                    add(EchoMenuOption(manual, onClick = onPlayManually))
+                }
+                if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
+                    add(EchoMenuOption(restart, onClick = onStartFromBeginning))
                 }
                 if (item.canMarkWatched()) {
-                    add(CinemaMenuItem(watched, CinemaMenuIcons.Added, onClick = onMarkWatched))
+                    add(EchoMenuOption(watched, onClick = onMarkWatched))
                 }
-                add(CinemaMenuItem(remove, CinemaMenuIcons.Remove, onClick = onRemove))
+                add(EchoMenuOption(remove, onClick = onRemove))
             }
         )
         return
