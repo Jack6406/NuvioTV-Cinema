@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,11 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,31 +125,24 @@ fun EchoOptionsMenu(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.54f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss
-                ),
+                .background(Color.Black.copy(alpha = 0.54f)),
             contentAlignment = Alignment.Center
         ) {
             Row(
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = popScale.value
-                        scaleY = popScale.value
-                        alpha = popAlpha.value
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
+                modifier = Modifier.graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                    alpha = popAlpha.value
+                },
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
@@ -355,14 +346,11 @@ fun EchoOptionsMenu(
                         .border(1.dp, glassBorder, EchoCardShape)
                         .onPreviewKeyEvent { ev ->
                             val code = ev.nativeKeyEvent.keyCode
-                            if (code == KeyEvent.KEYCODE_BACK && ev.type == KeyEventType.KeyUp) {
-                                onDismiss()
-                                true
-                            } else if (!readyForInput && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
-                                true
-                            } else {
-                                false
-                            }
+                            !readyForInput && (
+                                code == KeyEvent.KEYCODE_DPAD_CENTER ||
+                                    code == KeyEvent.KEYCODE_ENTER ||
+                                    code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                                )
                         }
                         .focusGroup()
                         .padding(10.dp),
@@ -377,10 +365,12 @@ fun EchoOptionsMenu(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
+                    val firstEnabled = options.indexOfFirst { it.enabled }.coerceAtLeast(0)
+                    val targetIdx = initialIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+                        .let { if (options.getOrNull(it)?.enabled == true) it else firstEnabled }
                     val requesters = remember(contentKey, options.size) { List(options.size) { FocusRequester() } }
                     LaunchedEffect(contentKey, options.size) {
-                        val target = requesters.getOrNull(initialIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)))
-                            ?: return@LaunchedEffect
+                        val target = requesters.getOrNull(targetIdx) ?: return@LaunchedEffect
                         repeat(8) {
                             if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
                             delay(40)
@@ -437,11 +427,11 @@ private fun EchoOptionPill(
             )
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
-            .focusable(enabled = option.enabled)
             .clickable(
                 enabled = option.enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Button,
                 onClick = { if (canTrigger()) option.onClick() }
             )
             .alpha(if (option.enabled) 1f else 0.42f)

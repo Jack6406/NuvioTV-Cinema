@@ -203,12 +203,15 @@ object TrashGuidesRanker {
             points -= 750
         }
 
-        // 5. HDR10 / DV weighting (XGIMI Elfin Flip is HDR10 native, not DV)
+        // 5. HDR10 / DV weighting (XGIMI Elfin Flip is HDR10 native; DV+HDR10 hybrids look dark)
+        // Priority: Pure HDR/HDR10 (no DV) > SDR > DV+HDR10 hybrid > DV-only
         val hasHdr = HDR_REGEX.containsMatchIn(text) || HDR10PLUS_REGEX.containsMatchIn(text)
         val hasDv = DV_REGEX.containsMatchIn(text)
-        if (hasHdr) points += 65
-        if (hasDv && hasHdr) points += 15 // Hybrid DV+HDR10 is safe
-        else if (hasDv && !hasHdr) points -= 25 // DV-only needs fallback/conversion on HDR10 projector
+        when {
+            hasHdr && !hasDv -> points += 140 // Pure HDR/HDR10/HDR10+ (no DV) — brightest & cleanest on HDR10 projector
+            hasDv && hasHdr -> points -= 90   // DV+HDR10 hybrid looks dark on HDR10-only projector -> rank below 4K SDR
+            hasDv && !hasHdr -> points -= 180 // DV-only without HDR10 fallback -> strongly avoid
+        }
         if (TEN_BIT_REGEX.containsMatchIn(text)) points += 15
 
         // 6. Audio & Codec quality
@@ -229,11 +232,11 @@ object TrashGuidesRanker {
         else if (LOW_QUALITY_GROUPS.containsMatchIn(text)) points -= 120
         if (PROPER_REGEX.containsMatchIn(text)) points += 15
 
-        // 8. IMAX Enhanced / IMAX / Open Matte preference (1080p IMAX/Open Matte beats standard 4K HDR10)
+        // 8. IMAX Enhanced / IMAX / Open Matte preference (1080p IMAX/Open Matte still beats pure 4K HDR10)
         when {
-            IMAX_ENHANCED_REGEX.containsMatchIn(text) -> points += 260
-            IMAX_REGEX.containsMatchIn(text) -> points += 240
-            OPEN_MATTE_REGEX.containsMatchIn(text) -> points += 230
+            IMAX_ENHANCED_REGEX.containsMatchIn(text) -> points += 360
+            IMAX_REGEX.containsMatchIn(text) -> points += 340
+            OPEN_MATTE_REGEX.containsMatchIn(text) -> points += 330
         }
 
         return points
