@@ -266,13 +266,20 @@ object TrashGuidesRanker {
      * 6 = Cam / Hardcoded / Blacklisted
      */
     fun priorityTier(stream: Stream): Int {
-        val url = stream.getStreamUrl()
-        if (!url.isNullOrBlank() && StreamFailureBlacklist.isBlacklisted(url)) return 6
+        if (JioStbPreferences.deadLinkAutoSkipEnabled.value) {
+            val url = stream.getStreamUrl() ?: stream.url
+            val hash = stream.getEffectiveInfoHash()
+            if (JioStbPreferences.isBlacklistedForSession(url) ||
+                JioStbPreferences.isBlacklistedForSession(hash)
+            ) {
+                return 6
+            }
+        }
         val text = buildText(stream)
         if (CAM_REGEX.containsMatchIn(text) || HARDCODED_REGEX.containsMatchIn(text)) return 6
 
-        val is4k = RES_4K_REGEX.containsMatchIn(text)
-        val is1080 = !is4k && RES_1080_REGEX.containsMatchIn(text)
+        val is4k = RES_4K_REGEX.containsMatchIn(text) || stream.qualityValue >= 2160
+        val is1080 = !is4k && (RES_1080_REGEX.containsMatchIn(text) || stream.qualityValue in 1000..1200)
         val hasDv = DV_REGEX.containsMatchIn(text)
         val hasHdr10 = HDR10_REGEX.containsMatchIn(text) || HDR10PLUS_REGEX.containsMatchIn(text)
         val hasAnyHdr = hasHdr10 || HDR_REGEX.containsMatchIn(text)
