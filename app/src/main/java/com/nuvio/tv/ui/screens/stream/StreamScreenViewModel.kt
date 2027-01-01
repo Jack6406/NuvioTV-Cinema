@@ -111,6 +111,7 @@ class StreamScreenViewModel @Inject constructor(
     party: com.nuvio.tv.core.party.PartyRepository,
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     private val playbackConnectionPrewarmer: com.nuvio.tv.core.player.PlaybackConnectionPrewarmer,
+    private val layoutPreferenceDataStore: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
     private var autoPlayHandledForSession = false
@@ -337,6 +338,7 @@ class StreamScreenViewModel @Inject constructor(
                 )
             }
         }
+        resolveCustomVerticalPosterIfNeeded()
         loadMissingMetaDetailsIfNeeded()
         loadStreams()
     }
@@ -970,11 +972,17 @@ class StreamScreenViewModel @Inject constructor(
                                 val allStreams = orderedStreams.flattenInSearchOrder()
                                 val earlyQualityMatch = com.nuvio.tv.core.streams.TrashGuidesRanker.findEarlyFireMatch(allStreams)
                                     ?.let { topPick ->
+                                        val topScore = com.nuvio.tv.core.streams.TrashGuidesRanker.score(topPick)
                                         val cachedPeers = allStreams.filter {
                                             !it.isExternal() &&
                                                 !it.getStreamUrl().isNullOrBlank() &&
-                                                com.nuvio.tv.core.streams.TrashGuidesRanker.isCachedOrDirect(it)
-                                        }.take(3)
+                                                com.nuvio.tv.core.streams.TrashGuidesRanker.isCachedOrDirect(it) &&
+                                                com.nuvio.tv.core.streams.TrashGuidesRanker.priorityTier(it) == com.nuvio.tv.core.streams.TrashGuidesRanker.priorityTier(topPick) &&
+                                                !com.nuvio.tv.core.streams.TrashGuidesRanker.exceedsFupCap(it) &&
+                                                com.nuvio.tv.core.streams.TrashGuidesRanker.score(it) >= topScore - 60
+                                        }
+                                            .sortedByDescending { com.nuvio.tv.core.streams.TrashGuidesRanker.score(it) }
+                                            .take(3)
                                         if (cachedPeers.size >= 2) {
                                             com.nuvio.tv.core.streams.FastStreamRacer.raceTopCandidates(
                                                 candidates = (listOf(topPick) + cachedPeers).distinctBy { it.getStreamUrl() }.take(3),
@@ -1343,8 +1351,30 @@ class StreamScreenViewModel @Inject constructor(
         )
     }
 
+    private fun resolveCustomVerticalPosterIfNeeded() {
+        val metaId = contentId?.takeIf { it.isNotBlank() } ?: videoId.substringBefore(":")
+        if (metaId.isBlank() || contentType.isBlank()) return
+        viewModelScope.launch {
+            val pattern = runCatching { layoutPreferenceDataStore.customPosterUrlPattern.first() }.getOrDefault("")
+            if (pattern.isBlank()) return@launch
+            val ids = com.nuvio.tv.core.poster.CustomPosterUrlResolver.extractIds(metaId)
+            val resolved = com.nuvio.tv.core.poster.CustomPosterUrlResolver.resolve(
+                pattern = pattern,
+                ids = ids,
+                type = contentType,
+                shape = "poster"
+            )
+            if (!resolved.isNullOrBlank()) {
+                _uiState.update { state ->
+                    if (state.poster == resolved) state else state.copy(poster = resolved)
+                }
+            }
+        }
+    }
+
     private fun loadMissingMetaDetailsIfNeeded() {
-        val requiresMetadataLookup = genres.isNullOrBlank() || year.isNullOrBlank() || runtime == null
+        val isEpisode = season != null && episode != null
+        val requiresMetadataLookup = isEpisode || genres.isNullOrBlank() || year.isNullOrBlank() || runtime == null
         val metaId = contentId ?: videoId.substringBefore(":")
         if (metaId.isBlank() || contentType.isBlank()) return
 
@@ -1357,6 +1387,16 @@ class StreamScreenViewModel @Inject constructor(
             val meta = result.data
             playbackMetaVideos = meta.videos
             if (!requiresMetadataLookup) return@launch
+            val pattern = runCatching { layoutPreferenceDataStore.customPosterUrlPattern.first() }.getOrDefault("")
+            val customVerticalPoster = if (pattern.isNotBlank()) {
+                val ids = com.nuvio.tv.core.poster.CustomPosterUrlResolver.extractIds(meta.id, explicitImdbId = meta.imdbId)
+                com.nuvio.tv.core.poster.CustomPosterUrlResolver.resolve(
+                    pattern = pattern,
+                    ids = ids,
+                    type = contentType,
+                    shape = "poster"
+                )
+            } else null
             val metaGenres = meta.genres.takeIf { it.isNotEmpty() }
                 ?.joinToString(" • ") { localizedGenreLabel(context, it) }
             val metaYear = meta.releaseInfo
@@ -1365,7 +1405,10 @@ class StreamScreenViewModel @Inject constructor(
             val metaRuntime = extractRuntimeMinutes(meta)
 
             _uiState.update { state ->
-                val posterValue = state.poster ?: meta.poster
+                val posterValue = customVerticalPoster
+                    ?: (if (isEpisode) meta.poster?.takeIf { it.isNotBlank() } else null)
+                    ?: state.poster
+                    ?: meta.poster
                 val backdropValue = state.backdrop ?: meta.backdropUrl
                 val logoValue = state.logo ?: meta.logo
                 val genresValue = state.genres?.takeIf { it.isNotBlank() } ?: metaGenres

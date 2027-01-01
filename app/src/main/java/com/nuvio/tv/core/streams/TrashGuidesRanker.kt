@@ -46,9 +46,10 @@ object TrashGuidesRanker {
         """(?i)(?:^|[\s.\-_\[(\/])(yify|yts|psa|megusta|eztv|fgt|stuttershit|bone|pahe|galaxyrg|galaxytv|tgx|x0r|rmteam|worldmkv|ion10|rarbg)(?:$|[\s.\-_\]\)\/])"""
     )
 
-    private val DV_REGEX = Regex("""(?i)\b(dv|dovi|dolby[\s.\-]?vision)\b""")
-    private val HDR10PLUS_REGEX = Regex("""(?i)\bhdr10\+|hdr10plus\b""")
-    private val HDR_REGEX = Regex("""(?i)\b(hdr10|hdr|hlg)\b""")
+    private val DV_REGEX = Regex("""(?i)(?:^|[^a-z0-9])(?:dv|dovi|dolby[ ._-]?vision)(?:$|[^a-z0-9])""")
+    private val HDR10PLUS_REGEX = Regex("""(?i)(?:^|[^a-z0-9])(?:hdr10\+|hdr10plus)(?:$|[^a-z0-9])""")
+    private val HDR10_REGEX = Regex("""(?i)(?:^|[^a-z0-9])(?:hdr10\+|hdr10plus|hdr10)(?:$|[^a-z0-9])""")
+    private val HDR_REGEX = Regex("""(?i)(?:^|[^a-z0-9])(?:hdr10\+|hdr10plus|hdr10|hdr|hlg)(?:$|[^a-z0-9])""")
     private val TEN_BIT_REGEX = Regex("""(?i)\b10[\s.\-]?bit\b""")
 
     private val LOSSLESS_AUDIO_REGEX = Regex("""(?i)\b(truehd|atmos|dts[\s.\-]?hd[\s.\-]?ma|dts[\s.\-]?x|lpcm|flac)\b""")
@@ -203,14 +204,20 @@ object TrashGuidesRanker {
             points -= 750
         }
 
-        // 5. HDR10 / DV weighting (XGIMI Elfin Flip is HDR10 native; DV+HDR10 hybrids look dark)
-        // Priority: Pure HDR/HDR10 (no DV) > SDR > DV+HDR10 hybrid > DV-only
-        val hasHdr = HDR_REGEX.containsMatchIn(text) || HDR10PLUS_REGEX.containsMatchIn(text)
+        // 5. Format tier weighting (XGIMI Elfin Flip):
+        // Exact priority: 4K SDR > 1080p SDR > 4K HDR > 4K HDR10 > 4K DV
         val hasDv = DV_REGEX.containsMatchIn(text)
-        when {
-            hasHdr && !hasDv -> points += 140 // Pure HDR/HDR10/HDR10+ (no DV) — brightest & cleanest on HDR10 projector
-            hasDv && hasHdr -> points -= 90   // DV+HDR10 hybrid looks dark on HDR10-only projector -> rank below 4K SDR
-            hasDv && !hasHdr -> points -= 180 // DV-only without HDR10 fallback -> strongly avoid
+        val hasHdr10 = HDR10_REGEX.containsMatchIn(text) || HDR10PLUS_REGEX.containsMatchIn(text)
+        val hasAnyHdr = hasHdr10 || HDR_REGEX.containsMatchIn(text)
+        val isSdr = !hasDv && !hasAnyHdr
+        points += when {
+            is4k && isSdr -> 500
+            is1080 && isSdr -> 380
+            is4k && !hasDv && hasAnyHdr && !hasHdr10 -> 240
+            is4k && !hasDv && hasHdr10 -> 120
+            is4k && hasDv && hasAnyHdr -> -220
+            hasDv -> -380
+            else -> 0
         }
         if (TEN_BIT_REGEX.containsMatchIn(text)) points += 15
 
@@ -246,16 +253,53 @@ object TrashGuidesRanker {
      * Picks the highest-scoring stream from [candidates], enforcing FUP Guard when at least one
      * qualifying stream is under the cap.
      */
+    fun isDolbyVision(stream: Stream): Boolean = DV_REGEX.containsMatchIn(buildText(stream))
+
+    /**
+     * Strict format priority tier (lower number = higher priority):
+     * 0 = 4K SDR
+     * 1 = 1080p SDR
+     * 2 = 4K HDR (non-HDR10, non-DV)
+     * 3 = 4K HDR10 / HDR10+ (non-DV)
+     * 4 = 4K DV (DV+HDR10 or DV-only)
+     * 5 = 1080p HDR / HDR10 / other playable formats
+     * 6 = Cam / Hardcoded / Blacklisted
+     */
+    fun priorityTier(stream: Stream): Int {
+        val url = stream.getStreamUrl()
+        if (!url.isNullOrBlank() && StreamFailureBlacklist.isBlacklisted(url)) return 6
+        val text = buildText(stream)
+        if (CAM_REGEX.containsMatchIn(text) || HARDCODED_REGEX.containsMatchIn(text)) return 6
+
+        val is4k = RES_4K_REGEX.containsMatchIn(text)
+        val is1080 = !is4k && RES_1080_REGEX.containsMatchIn(text)
+        val hasDv = DV_REGEX.containsMatchIn(text)
+        val hasHdr10 = HDR10_REGEX.containsMatchIn(text) || HDR10PLUS_REGEX.containsMatchIn(text)
+        val hasAnyHdr = hasHdr10 || HDR_REGEX.containsMatchIn(text)
+        val isSdr = !hasDv && !hasAnyHdr
+
+        return when {
+            is4k && isSdr -> 0
+            is1080 && isSdr -> 1
+            is4k && !hasDv && hasAnyHdr && !hasHdr10 -> 2
+            is4k && !hasDv && hasHdr10 -> 3
+            is4k && hasDv -> 4
+            else -> 5
+        }
+    }
+
     fun selectBest(candidates: List<Stream>): Stream? {
         if (candidates.isEmpty()) return null
         val underCap = candidates.filterNot { exceedsFupCap(it) }
         val pool = if (underCap.isNotEmpty()) underCap else candidates
-        return pool.maxByOrNull { score(it) }
+        val bestTier = pool.minOf { priorityTier(it) }
+        val tierPool = pool.filter { priorityTier(it) == bestTier }
+        return tierPool.maxByOrNull { score(it) }
     }
 
     /**
      * Returns a stream immediately eligible for Early-Fire Auto-Play (cached HTTP URL, under FUP
-     * cap, not blacklisted, and matches the user's active Stream Brain profile quality bar).
+     * cap, Tier 0 4K SDR, not blacklisted, and matches the user's active quality bar).
      */
     fun findEarlyFireMatch(candidates: List<Stream>): Stream? {
         if (!JioStbPreferences.fastPlaybackStartEnabled.value) return null
@@ -263,6 +307,7 @@ object TrashGuidesRanker {
             !stream.isExternal() &&
                 stream.getStreamUrl() != null &&
                 isCachedOrDirect(stream) &&
+                priorityTier(stream) == 0 &&
                 !exceedsFupCap(stream) &&
                 score(stream) > 0
         }
@@ -270,9 +315,9 @@ object TrashGuidesRanker {
 
         val profile = JioStbPreferences.streamProfile.value
         val threshold = when (profile) {
-            StreamSelectionProfile.BEST_4K_HDR10 -> 820 // Cached 4K Blu-ray/WEB-DL/Remux (HDR10 preferred)
-            StreamSelectionProfile.DATA_SAVER_4K -> 780 // Cached 4K <= 25 GB or top 1080p
-            StreamSelectionProfile.BEST_1080P -> 760    // Cached 1080p Blu-ray / WEB-DL
+            StreamSelectionProfile.BEST_4K_HDR10 -> 1100 // Cached 4K SDR Blu-ray/WEB-DL/Remux
+            StreamSelectionProfile.DATA_SAVER_4K -> 1050 // Cached 4K SDR <= 25 GB
+            StreamSelectionProfile.BEST_1080P -> 900
         }
 
         return directCached
